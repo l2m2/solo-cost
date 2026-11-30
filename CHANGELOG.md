@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Unreleased
+
+### Changed
+- 应用图标换成墨绿底的进度与利润图形，与新界面配色一致，Dock 中与其他应用大小对齐；登录页与初始化页同步使用新图标
+
 ## 0.9.0 (2026-11-30)
 
 ### Added
