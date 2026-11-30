@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { confirmDialog } from "@/lib/confirm";
@@ -29,8 +29,19 @@ import { usePaymentsStore } from "@/stores/payments";
 import { LifecycleActions, StatusTimeline } from "./lifecycle";
 import { useFinancialStore } from "@/stores/financial";
 import { FormDialogContent, useFormDialog } from "@/components/ui/form-dialog";
+import { Panel } from "@/components/ui/panel";
+import { StatusPill } from "@/components/ui/status-pill";
+import { PageHeader } from "@/components/layout/PageHeader";
+import {
+  CostBreakdown, PaymentsOverview, ProfitStatement, ProjectKpiStrip,
+} from "@/components/projects/ProjectOverview";
+import { useModuleStatsStore } from "@/stores/moduleStats";
 import TasksPanel from "@/routes/projects/tasks/panel";
-import type { CostEntry, CostEntryInput, ContractPayment, PaymentInput, Project, ProjectFinancialSummary } from "@/types";
+import type { CostEntry, CostEntryInput, ContractPayment, ModuleLaborStat, PaymentInput, Project } from "@/types";
+
+// Stable fallbacks so zustand selectors do not return a fresh [] each render.
+const EMPTY_PAYMENTS: ContractPayment[] = [];
+const EMPTY_MODULE_STATS: ModuleLaborStat[] = [];
 
 export default function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -89,124 +100,95 @@ export default function ProjectDetailPage() {
     }
   }, [project, currentCompanyId, navigate]);
 
+  const payments = usePaymentsStore((s) => s.byProject[pid] ?? EMPTY_PAYMENTS);
+  const loadPayments = usePaymentsStore((s) => s.loadFor);
+  const moduleStats = useModuleStatsStore((s) => s.byProject[pid] ?? EMPTY_MODULE_STATS);
+  const refreshModuleStats = useModuleStatsStore((s) => s.refresh);
+
+  useEffect(() => {
+    if (Number.isNaN(pid)) return;
+    loadPayments(pid).catch((e: unknown) => toast.error(t("common.error", { msg: String(e) })));
+    refreshModuleStats(pid).catch((e: unknown) => toast.error(t("common.error", { msg: String(e) })));
+  }, [pid, loadPayments, refreshModuleStats, t]);
+
   if (!project) return null;
+
+  const meta = [
+    project.client_name && <span key="client">{t("project.client")} {project.client_name}</span>,
+    (project.start_date || project.end_date) && (
+      <span key="dates">{project.start_date ?? "—"} → {project.end_date ?? "—"}</span>
+    ),
+    project.actual_delivered_at && <span key="delivered">{t("project.deliveredOn", { date: project.actual_delivered_at })}</span>,
+    <span key="tax">
+      {t(project.contract_amount_is_tax_inclusive ? "project.taxInclusiveShort" : "project.taxExclusiveShort")} · {(project.tax_rate * 100).toFixed(2)}%
+    </span>,
+    project.commission_mode !== "none" && (
+      <span key="commission">{t("project.commissionShort")} {t(`commissionMode.${project.commission_mode}`)}</span>
+    ),
+  ].filter(Boolean);
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <h1 className="text-xl font-semibold">{project.name}</h1>
-          <span className={`text-xs px-2 py-0.5 rounded ${statusBadgeClass(project.status)}`}>
-            {statusLabel(project.status)}
-          </span>
-          {project.is_archived && <span className="text-xs text-muted-foreground">{statusLabel("archived")}</span>}
-        </div>
-        <LifecycleActions key={project.id} project={project} financial={financial} onChange={setProject} />
-      </div>
+      <nav aria-label="breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Link to="/projects" className="hover:text-foreground">{t("project.title")}</Link>
+        <span aria-hidden>/</span>
+        <span className="truncate text-foreground">{project.name}</span>
+      </nav>
+
+      <PageHeader
+        title={project.name}
+        badge={<>
+          <StatusPill className={statusBadgeClass(project.status)}>{statusLabel(project.status)}</StatusPill>
+          {project.is_archived && <StatusPill className={statusBadgeClass("archived")}>{statusLabel("archived")}</StatusPill>}
+        </>}
+        description={<div className="flex flex-wrap gap-x-3.5 gap-y-1 tabular-nums">{meta}</div>}
+        actions={<LifecycleActions key={project.id} project={project} financial={financial} onChange={setProject} />}
+      />
+
+      <ProjectKpiStrip financial={financial} />
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="overview">概览</TabsTrigger>
-          <TabsTrigger value="costs">成本</TabsTrigger>
-          <TabsTrigger value="payments">收款</TabsTrigger>
-          <TabsTrigger value="tasks">任务+工时</TabsTrigger>
-          <TabsTrigger value="attachments" disabled>附件（M4）</TabsTrigger>
+          <TabsTrigger value="overview">{t("project.tabOverview")}</TabsTrigger>
+          <TabsTrigger value="tasks">{t("project.tabTasks")}</TabsTrigger>
+          <TabsTrigger value="costs">{t("project.tabCosts")}</TabsTrigger>
+          <TabsTrigger value="payments">
+            {t("project.tabPayments")}
+            {payments.length > 0 && <span className="text-xs font-normal tabular-nums text-muted-foreground">{payments.length}</span>}
+          </TabsTrigger>
+          <TabsTrigger value="attachments" disabled>{t("project.tabAttachments")}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview" className="mt-4 space-y-6">
-          <FinancialPanel project={project} financial={financial} />
-          <StatusTimeline project={project} />
+        <TabsContent value="overview">
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-4">
+              <PaymentsOverview payments={payments} financial={financial} onManage={() => setTab("payments")} />
+              <ProfitStatement project={project} financial={financial} />
+            </div>
+            <div className="flex min-w-0 flex-[2_1_340px] flex-col gap-4">
+              <CostBreakdown financial={financial} modules={moduleStats} />
+              <StatusTimeline project={project} />
+              {project.notes && (
+                <Panel title={t("project.notes")} bodyClassName="px-[18px] py-3.5">
+                  <p className="whitespace-pre-wrap break-words text-[13px]">{project.notes}</p>
+                </Panel>
+              )}
+            </div>
+          </div>
         </TabsContent>
 
-        <TabsContent value="costs" className="mt-4">
+        <TabsContent value="costs">
           <CostsPanel projectId={project.id} />
         </TabsContent>
 
-        <TabsContent value="payments" className="mt-4">
+        <TabsContent value="payments">
           <PaymentsPanel projectId={project.id} />
         </TabsContent>
 
-        <TabsContent value="tasks" className="mt-4">
+        <TabsContent value="tasks">
           <TasksPanel projectId={project.id} companyId={project.company_id} />
         </TabsContent>
       </Tabs>
-    </div>
-  );
-}
-
-function FinancialPanel({
-  project,
-  financial,
-}: {
-  project: Project;
-  financial: ProjectFinancialSummary | null;
-}) {
-  const { t } = useTranslation();
-  const money = (value?: number) => value == null ? "—" : formatCNY(value);
-  const rate = (value?: number) => value == null ? "—" : `${(value * 100).toFixed(2)}%`;
-  const metrics = [
-    { label: t("financial.contractInclusive"), value: money(financial?.revenue_tax_inclusive_cents) },
-    { label: t("financial.actualPayment"), value: money(financial?.actual_payment_cents),
-      detail: `${t("financial.collectionRate")} ${rate(financial?.collection_rate)}` },
-    { label: t("financial.totalCost"), value: money(financial?.total_cost_cents) },
-    { label: t("financial.grossProfit"), value: money(financial?.gross_profit_cents),
-      detail: `${t("financial.profitRate")} ${rate(financial?.profit_rate)}` },
-    { label: t("dashboard.netRealized"), value: money(financial?.net_realized_cents) },
-  ];
-  const revenueRows = [
-    [t("financial.revenueExclusive"), money(financial?.revenue_tax_exclusive_cents)],
-    [`${t("financial.tax")}（${rate(project.tax_rate)}）`, money(financial?.tax_amount_cents)],
-    [t("financial.expectedPayment"), money(financial?.expected_payment_cents)],
-  ];
-  const costRows = [
-    [t("financial.generalCost"), money(financial?.general_cost_cents)],
-    [t("financial.laborCost"), money(financial?.labor_cost_cents)],
-  ];
-  let commissionNote = "";
-  if (project.commission_mode !== "none") {
-    costRows.push([t("financial.commission"), money(financial?.commission_cents)]);
-    commissionNote = project.commission_mode === "rate"
-      ? t("financial.commissionRateFootnote", { rate: rate(project.commission_rate ?? 0) })
-      : t(project.commission_settled ? "financial.commissionFixedSettled" : "financial.commissionFixedUnsettled",
-          { amount: formatCNY(project.commission_amount_cents ?? 0) });
-  }
-  const groups = [
-    { title: t("financial.incomeDetail"), rows: revenueRows,
-      note: t(project.contract_amount_is_tax_inclusive ? "financial.inclusiveContract" : "financial.exclusiveContract") },
-    { title: t("financial.costDetail"), rows: costRows, note: commissionNote },
-  ];
-
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-        <span><span className="mr-2 text-muted-foreground">{t("project.client")}</span>{project.client_name ?? "—"}</span>
-        <span><span className="mr-2 text-muted-foreground">{t("project.dateRange")}</span>
-          {project.start_date || project.end_date ? `${project.start_date ?? "—"} 至 ${project.end_date ?? "—"}` : "—"}
-        </span>
-      </div>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-5 border-y bg-muted/30 px-4 py-5 sm:grid-cols-3 lg:grid-cols-5">
-        {metrics.map(({ label, value, detail }) => <div key={label}>
-          <dt className="text-sm text-muted-foreground">{label}</dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
-          {detail && <dd className="mt-1 text-xs text-muted-foreground">{detail}</dd>}
-        </div>)}
-      </dl>
-      <div className="grid gap-5 sm:grid-cols-2 sm:gap-8">
-        {groups.map(({ title, rows, note }) => <section key={title}>
-          <h2 className="mb-2 text-sm font-semibold">{title}</h2>
-          <dl className="divide-y">
-            {rows.map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-1.5 text-sm">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="tabular-nums">{value}</dd>
-            </div>)}
-          </dl>
-          {note && <p className="mt-1 text-xs text-muted-foreground">{note}</p>}
-        </section>)}
-      </div>
-      {project.notes && <section>
-        <h2 className="mb-1 text-sm font-semibold">{t("project.notes")}</h2>
-        <p className="whitespace-pre-wrap break-words text-sm">{project.notes}</p>
-      </section>}
     </div>
   );
 }

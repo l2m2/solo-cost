@@ -110,7 +110,17 @@
     "noPayments": "未设收款节点",
     "taxExclusiveShort": "不含税",
     "searchPlaceholder": "按项目名或客户筛选",
-    "listHint": "已归档、已取消的项目在「全部项目」中查看 · 点击行进入详情"
+    "listHint": "已归档、已取消的项目在「全部项目」中查看 · 点击行进入详情",
+    "managePayments": "管理收款",
+    "profitStatement": "利润核算",
+    "tabOverview": "概览",
+    "tabTasks": "任务与工时",
+    "tabCosts": "成本",
+    "tabPayments": "收款",
+    "tabAttachments": "附件（M4）",
+    "taxInclusiveShort": "含税",
+    "deliveredOn": "交付于 {{date}}",
+    "commissionShort": "提成"
   },
   "module": {
     "title": "模块",

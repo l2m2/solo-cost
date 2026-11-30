@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MoreHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Panel } from "@/components/ui/panel";
 import { listProjectStatusEvents } from "@/lib/ipc";
 import { STATUS_OPTIONS, statusLabel } from "@/lib/status";
 import { useProjectsStore } from "@/stores/projects";
@@ -74,11 +76,13 @@ export function LifecycleActions({ project, financial, onChange }: {
     : STATUS_OPTIONS;
 
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-row-reverse gap-2">
       <Button disabled={busy} onClick={() => select(primary)}>{label(primary)}</Button>
       {more.length > 0 && <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" disabled={busy}>{t("lifecycle.more")}</Button>
+          <Button variant="outline" size="icon" disabled={busy} aria-label={t("lifecycle.more")} title={t("lifecycle.more")}>
+            <MoreHorizontal />
+          </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {more.map((action) => <DropdownMenuItem key={action[0]} onSelect={() => select(action)}>
@@ -134,25 +138,28 @@ export function StatusTimeline({ project }: { project: Project }) {
     return statusLabel(event.from_status) + " → " + next;
   };
 
-  if (events?.length === 0 && !error) {
-    return <p className="border-t pt-3 text-sm text-muted-foreground">{t("lifecycle.empty")}</p>;
-  }
+  const toggle = events && events.length > 3 && (
+    <Button variant="ghost" size="sm" className="h-6 px-2 text-primary-text" onClick={() => setExpanded(!expanded)}>
+      {expanded ? t("lifecycle.collapse") : t("lifecycle.expand", { count: events.length })}
+    </Button>
+  );
 
-  return <section className="space-y-2 border-t pt-4 text-sm">
-      <h2 className="font-semibold">{t("lifecycle.history")}</h2>
+  return <Panel title={t("lifecycle.history")} right={toggle} bodyClassName="px-[18px] py-3 text-[13px]">
+      {events?.length === 0 && !error && <p className="text-muted-foreground">{t("lifecycle.empty")}</p>}
       {error ? <p role="alert">{t("common.error", { msg: error })}</p>
-        : !events && <p>{t("lifecycle.loading")}</p>}
-      <ol className="space-y-2">
-        {(expanded ? events : events?.slice(0, 3))?.map((event) => <li key={event.id} className="border-l-2 pl-3">
-          <span>{describe(event)}</span>
-          <time className="ml-3 text-xs text-muted-foreground">
-            {new Date(event.created_at.replace(" ", "T") + "Z").toLocaleString("zh-CN", { hour12: false })}
+        : !events && <p className="text-muted-foreground">{t("lifecycle.loading")}</p>}
+      <ol className="space-y-2.5">
+        {(expanded ? events : events?.slice(0, 3))?.map((event) => <li key={event.id} className="flex gap-3">
+          <time className="w-[88px] shrink-0 pt-px text-xs tabular-nums text-muted-foreground">
+            {new Date(event.created_at.replace(" ", "T") + "Z").toLocaleString("zh-CN", {
+              hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+            })}
           </time>
-          {event.reason && <p className="whitespace-pre-wrap break-words text-muted-foreground">{event.reason}</p>}
+          <div className="min-w-0">
+            <span>{describe(event)}</span>
+            {event.reason && <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{event.reason}</p>}
+          </div>
         </li>)}
       </ol>
-      {events && events.length > 3 && <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)}>
-        {expanded ? t("lifecycle.collapse") : t("lifecycle.expand", { count: events.length })}
-      </Button>}
-  </section>;
+  </Panel>;
 }

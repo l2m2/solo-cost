@@ -261,7 +261,7 @@ export default function TasksPanel({ projectId, companyId }: { projectId: number
                     <TableRow
                       key={tk.id}
                       ref={(el) => { rowRefs.current[tk.id] = el; }}
-                      className={highlightId === tk.id ? "bg-amber-100 transition-colors" : undefined}
+                      className={highlightId === tk.id ? "bg-warning/15 transition-colors" : undefined}
                     >
                       <TableCell>
                         <Badge
