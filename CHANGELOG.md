@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## Unreleased
+## 0.9.0 (2026-11-30)
 
 ### Added
 - 支持深色模式，默认跟随系统外观，可在侧栏底部切换浅色、深色或跟随系统
