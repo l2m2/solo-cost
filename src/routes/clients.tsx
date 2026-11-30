@@ -18,7 +18,7 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, Plus } from "lucide-react";
 import { useCompanyStore } from "@/stores/company";
 import { useClientsStore } from "@/stores/clients";
 import type { Client, ClientInput } from "@/types";
@@ -41,10 +41,10 @@ export default function ClientsPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">{t("client.title")}</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight">{t("client.title")}</h1>
         <Dialog open={openNew} onOpenChange={setOpenNew}>
           <DialogTrigger asChild>
-            <Button>{t("client.create")}</Button>
+            <Button><Plus />{t("client.create")}</Button>
           </DialogTrigger>
           <FormDialogContent className="max-w-lg">
             <DialogHeader>

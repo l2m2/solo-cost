@@ -37,7 +37,7 @@ export default function TrashPage() {
   return (
     <div className="space-y-4">
       <div className="space-y-1">
-        <h1 className="text-xl font-semibold">{t("trash.title")}</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight">{t("trash.title")}</h1>
         <p className="text-sm text-muted-foreground">{t("trash.retention")}</p>
       </div>
       {items.length === 0 ? (

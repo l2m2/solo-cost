@@ -223,7 +223,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">{t("settings.title")}</h1>
+      <h1 className="text-[22px] font-semibold tracking-tight">{t("settings.title")}</h1>
       <Tabs defaultValue="backup">
         <TabsList>
           <TabsTrigger value="backup">{t("settings.backup.sectionTitle")}</TabsTrigger>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { confirmDialog } from "@/lib/confirm";
 import { Button } from "@/components/ui/button";
@@ -41,10 +42,10 @@ export default function MembersPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">{t("member.title")}</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight">{t("member.title")}</h1>
         <Dialog open={openNew} onOpenChange={setOpenNew}>
           <DialogTrigger asChild>
-            <Button>{t("member.create")}</Button>
+            <Button><Plus />{t("member.create")}</Button>
           </DialogTrigger>
           <FormDialogContent>
             <DialogHeader>

@@ -22,7 +22,7 @@ import { useTasksStore } from "@/stores/tasks";
 import { useMembersStore } from "@/stores/members";
 import { useModulesStore } from "@/stores/modules";
 import { useModuleStatsStore } from "@/stores/moduleStats";
-import { Badge } from "@/components/ui/badge";
+import { StatusPill } from "@/components/ui/status-pill";
 import { Play, Pause, PlayCircle, CheckCircle, Archive, Clock, ChevronRight, ChevronDown } from "lucide-react";
 import { FormDialogContent, useFormDialog } from "@/components/ui/form-dialog";
 import ZentaoImportDialog from "@/components/zentao-import/ZentaoImportDialog";
@@ -264,10 +264,7 @@ export default function TasksPanel({ projectId, companyId }: { projectId: number
                       className={highlightId === tk.id ? "bg-warning/15 transition-colors" : undefined}
                     >
                       <TableCell>
-                        <Badge
-                          variant="secondary"
-                          className={`whitespace-nowrap ${TASK_STATUS_BADGE_CLASS[tk.status] ?? ""}`}
-                        >{t(`taskStatus.${tk.status}`)}</Badge>
+                        <StatusPill className={TASK_STATUS_BADGE_CLASS[tk.status]}>{t(`taskStatus.${tk.status}`)}</StatusPill>
                       </TableCell>
                       <TableCell className="font-medium">
                         <button
