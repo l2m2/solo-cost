@@ -5,9 +5,7 @@ export function BrandMark() {
   const { t } = useTranslation();
   return (
     <div className="flex items-center gap-3">
-      <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-lg font-bold text-primary-foreground">
-        {t("app.name").slice(0, 1)}
-      </span>
+      <img src="/favicon.svg" alt="" className="h-10 w-10" />
       <div className="leading-tight">
         <div className="text-base font-semibold">{t("app.name")}</div>
         <div className="text-xs text-muted-foreground">{t("app.tagline")}</div>
