@@ -23,3 +23,10 @@ const CNY = new Intl.NumberFormat("zh-CN", {
 export function formatCNY(cents: number): string {
   return CNY.format(cents / 100);
 }
+
+// Short label for chart annotations: 412000.00 → "41.2万", 8600 → "8,600".
+export function formatCNYCompact(cents: number): string {
+  const yuan = cents / 100;
+  if (Math.abs(yuan) >= 10000) return `${(yuan / 10000).toFixed(1)}万`;
+  return Math.round(yuan).toLocaleString("zh-CN");
+}

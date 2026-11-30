@@ -22,3 +22,9 @@ export function formatHours(h: number): string {
   if (Number.isInteger(h)) return `${h} 小时`;
   return `${h.toFixed(2).replace(/\.?0+$/, "")} 小时`;
 }
+
+// Whole days from `from` to `to` (both YYYY-MM-DD); negative when `to` is earlier.
+export function daysBetween(from: string, to: string): number {
+  const ms = Date.parse(`${to}T00:00:00`) - Date.parse(`${from}T00:00:00`);
+  return Math.round(ms / 86_400_000);
+}

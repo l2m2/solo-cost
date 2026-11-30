@@ -1,32 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { toast } from "sonner";
 import { useCompanyStore } from "@/stores/company";
 import { useDashboardStore } from "@/stores/dashboard";
 import { useTasksStore } from "@/stores/tasks";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { FormDialogContent } from "@/components/ui/form-dialog";
-import { RefreshCw, Play, Pause, PlayCircle, CheckCircle, Archive } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { StatusTransitionDialog } from "@/components/tasks/StatusTransitionDialog";
-import { LedgerOverview } from "@/components/dashboard/LedgerOverview";
-import { LedgerPanel, LedgerBar } from "@/components/dashboard/ledgerParts";
-import { PAPER, INK, INK_SOFT, VERMILION, INDIGO, RULE, SERIF } from "@/components/dashboard/ledgerTokens";
+import { KpiCards, YearChart } from "@/components/dashboard/OverviewSection";
+import { RankCard, ReceivablesCard, StatusCard } from "@/components/dashboard/SideCards";
+import { TodoTasksCard } from "@/components/dashboard/TodoTasksCard";
 import { call } from "@/lib/ipc";
 import { formatCNY } from "@/lib/money";
-import { statusLabel } from "@/lib/status";
-import type { RankRow, DashYearRow, DashTaskRow, Task } from "@/types";
+import type { DashYearRow, DashTaskRow, Task } from "@/types";
 
 // The year detail lists one row per receipt, but commission and net are only
 // computed at project-year granularity. Split each project's whole-year
@@ -71,221 +66,6 @@ function prorateYearReceipts(
     });
     return { commission_cents: commission, net_cents: net };
   });
-}
-
-// Ledger dot colours for receivable buckets (overdue reads as red ink).
-const LEDGER_BUCKET_DOT: Record<string, string> = {
-  overdue: VERMILION,
-  soon: INDIGO,
-  future: "#B0A794",
-};
-
-function RankCard({ title, rows, t }: { title: string; rows: RankRow[]; t: TFunction }) {
-  return (
-    <LedgerPanel title={title}>
-      <Table compact>
-        <TableHeader>
-          <TableRow style={{ borderColor: RULE }}>
-            <TableHead className="w-8 text-center" style={{ color: INK_SOFT }}>#</TableHead>
-            <TableHead style={{ color: INK_SOFT }}>{t("dashboard.name")}</TableHead>
-            <TableHead className="text-right w-28" style={{ color: INK_SOFT }}>{t("dashboard.netLabel")}</TableHead>
-            <TableHead className="text-right w-28" style={{ color: INK_SOFT }}>{t("dashboard.receivedLabel")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.length === 0 ? (
-            <TableRow style={{ borderColor: RULE }}><TableCell colSpan={4} className="p-4 text-sm" style={{ color: INK_SOFT }}>{t("dashboard.empty")}</TableCell></TableRow>
-          ) : rows.map((r, i) => (
-            <TableRow key={r.id} className="hover:bg-black/[0.03]" style={{ borderColor: RULE }}>
-              <TableCell className="text-center">
-                <span
-                  className="text-sm font-medium tabular-nums"
-                  style={{ ...SERIF, color: i < 3 ? VERMILION : INK_SOFT }}
-                >
-                  {i + 1}
-                </span>
-              </TableCell>
-              <TableCell className="font-medium">{r.name}</TableCell>
-              <TableCell className="text-right tabular-nums" style={SERIF}>{formatCNY(r.net_cents)}</TableCell>
-              <TableCell className="text-right tabular-nums" style={{ color: INK_SOFT }}>{formatCNY(r.received_inclusive_cents)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </LedgerPanel>
-  );
-}
-
-// Ledger status dots — a restrained substitute for filled badges on paper.
-const LEDGER_STATUS_DOT: Record<string, string> = {
-  todo: "#B0A794",
-  in_progress: INDIGO,
-  paused: VERMILION,
-  done: INK_SOFT,
-};
-
-const TODO_PAGE_SIZE = 12;
-
-// Todo list styled as a page of the account book, to match LedgerOverview.
-// Filtering and pagination run client-side over the full non-closed task list.
-function TodoTasksCard({
-  rows, t, onOpen, onOpenTask, onStart, onPause, onResume, onComplete, onClose,
-}: {
-  rows: DashTaskRow[];
-  t: TFunction;
-  onOpen: (projectId: number) => void;
-  onOpenTask: (projectId: number, taskId: number) => void;
-  onStart: (row: DashTaskRow) => void;
-  onPause: (row: DashTaskRow) => void;
-  onResume: (row: DashTaskRow) => void;
-  onComplete: (row: DashTaskRow) => void;
-  onClose: (row: DashTaskRow) => void;
-}) {
-  const [statusFilter, setStatusFilter] = useState("__active");
-  const [assigneeFilter, setAssigneeFilter] = useState("__all");
-  const [page, setPage] = useState(1);
-
-  // Distinct assignees present in the current data drive the assignee dropdown.
-  const { assigneeNames, hasUnassigned } = useMemo(() => {
-    const names = new Set<string>();
-    let unassigned = false;
-    for (const r of rows) {
-      if (r.assignee_name) names.add(r.assignee_name);
-      else unassigned = true;
-    }
-    return { assigneeNames: [...names].sort(), hasUnassigned: unassigned };
-  }, [rows]);
-
-  const filtered = useMemo(
-    () => rows.filter((r) => {
-      if (statusFilter !== "__active" && r.status !== statusFilter) return false;
-      if (assigneeFilter === "__unassigned") return r.assignee_name == null;
-      if (assigneeFilter !== "__all") return r.assignee_name === assigneeFilter;
-      return true;
-    }),
-    [rows, statusFilter, assigneeFilter],
-  );
-
-  useEffect(() => { setPage(1); }, [statusFilter, assigneeFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / TODO_PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const paged = filtered.slice((currentPage - 1) * TODO_PAGE_SIZE, currentPage * TODO_PAGE_SIZE);
-
-  return (
-    <div className="overflow-hidden rounded-lg" style={{ background: PAPER, color: INK, border: `1px solid ${RULE}` }}>
-      <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3" style={{ borderBottom: `1px solid ${RULE}` }}>
-        <div className="flex items-center gap-2">
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-8 w-32"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__active">{t("task.activeStatuses")}</SelectItem>
-              <SelectItem value="todo">{t("taskStatus.todo")}</SelectItem>
-              <SelectItem value="in_progress">{t("taskStatus.in_progress")}</SelectItem>
-              <SelectItem value="paused">{t("taskStatus.paused")}</SelectItem>
-              <SelectItem value="done">{t("taskStatus.done")}</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
-            <SelectTrigger className="h-8 w-32"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all">{t("dashboard.allAssignees")}</SelectItem>
-              {hasUnassigned && <SelectItem value="__unassigned">{t("task.unassigned")}</SelectItem>}
-              {assigneeNames.map((n) => (
-                <SelectItem key={n} value={n}>{n}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-      <Table compact>
-        <TableHeader>
-          <TableRow style={{ borderColor: RULE }}>
-            <TableHead className="w-32" style={{ color: INK_SOFT }}>{t("dashboard.project")}</TableHead>
-            <TableHead className="min-w-56" style={{ color: INK_SOFT }}>{t("dashboard.taskTitle")}</TableHead>
-            <TableHead className="min-w-20" style={{ color: INK_SOFT }}>{t("dashboard.assignee")}</TableHead>
-            <TableHead className="w-20" style={{ color: INK_SOFT }}>{t("dashboard.status")}</TableHead>
-            <TableHead className="w-28" style={{ color: INK_SOFT }}>{t("dashboard.taskDue")}</TableHead>
-            <TableHead className="w-16 text-right" style={{ color: INK_SOFT }}>预估</TableHead>
-            <TableHead className="w-16 text-right" style={{ color: INK_SOFT }}>实际</TableHead>
-            <TableHead className="w-36" style={{ color: INK_SOFT }}>{t("dashboard.startedAt")}</TableHead>
-            <TableHead className="w-36" style={{ color: INK_SOFT }}>{t("dashboard.completedAt")}</TableHead>
-            <TableHead className="w-24 text-right" style={{ color: INK_SOFT }}>{t("common.actions")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {filtered.length === 0 ? (
-            <TableRow style={{ borderColor: RULE }}><TableCell colSpan={10} className="p-4 text-sm" style={{ color: INK_SOFT }}>{t("dashboard.noTodoTasks")}</TableCell></TableRow>
-          ) : paged.map((r) => (
-            <TableRow key={r.task_id} className="hover:bg-black/[0.03]" style={{ borderColor: RULE }}>
-              <TableCell>
-                <button
-                  className="block max-w-32 truncate text-left hover:underline cursor-pointer"
-                  title={r.project_name}
-                  onClick={() => onOpen(r.project_id)}
-                >
-                  {r.project_name}
-                </button>
-              </TableCell>
-              <TableCell className="font-medium">
-                <button className="text-left hover:underline cursor-pointer" onClick={() => onOpenTask(r.project_id, r.task_id)}>
-                  {r.title}
-                </button>
-              </TableCell>
-              <TableCell style={{ color: INK_SOFT }}>{r.assignee_name ?? "—"}</TableCell>
-              <TableCell>
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs" style={{ color: INK_SOFT }}>
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: LEDGER_STATUS_DOT[r.status] ?? INK_SOFT }} />
-                  {t(`taskStatus.${r.status}`)}
-                </span>
-              </TableCell>
-              <TableCell className="whitespace-nowrap tabular-nums" style={r.overdue ? { color: VERMILION } : undefined}>{r.due_date ?? "—"}</TableCell>
-              <TableCell className="text-right tabular-nums" style={{ color: INK_SOFT }}>{r.estimated_hours != null ? `${r.estimated_hours}h` : "—"}</TableCell>
-              <TableCell className="text-right tabular-nums" style={{ color: INK_SOFT }}>{r.actual_hours > 0 ? `${r.actual_hours}h` : "—"}</TableCell>
-              <TableCell className="whitespace-nowrap tabular-nums" style={{ color: INK_SOFT }}>{r.started_at ?? "—"}</TableCell>
-              <TableCell className="whitespace-nowrap tabular-nums" style={{ color: INK_SOFT }}>{r.completed_at ?? "—"}</TableCell>
-              <TableCell className="text-right whitespace-nowrap">
-                {r.status === "todo" && (
-                  <Button size="sm" variant="ghost" className="h-7 px-2" title={t("task.startTitle")} style={{ color: INK_SOFT }} onClick={() => onStart(r)}>
-                    <Play className="h-4 w-4" />
-                  </Button>
-                )}
-                {r.status === "in_progress" && (
-                  <Button size="sm" variant="ghost" className="h-7 px-2" title={t("task.pauseTitle")} style={{ color: INK_SOFT }} onClick={() => onPause(r)}>
-                    <Pause className="h-4 w-4" />
-                  </Button>
-                )}
-                {r.status === "paused" && (
-                  <Button size="sm" variant="ghost" className="h-7 px-2" title={t("task.resumeTitle")} style={{ color: INK_SOFT }} onClick={() => onResume(r)}>
-                    <PlayCircle className="h-4 w-4" />
-                  </Button>
-                )}
-                {(r.status === "in_progress" || r.status === "paused") && (
-                  <Button size="sm" variant="ghost" className="h-7 px-2" title={t("task.completeTitle")} style={{ color: INK_SOFT }} onClick={() => onComplete(r)}>
-                    <CheckCircle className="h-4 w-4" />
-                  </Button>
-                )}
-                {r.status === "done" && (
-                  <Button size="sm" variant="ghost" className="h-7 px-2" title={t("task.closeTitle")} style={{ color: INK_SOFT }} onClick={() => onClose(r)}>
-                    <Archive className="h-4 w-4" />
-                  </Button>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {filtered.length > TODO_PAGE_SIZE && (
-        <div className="flex items-center justify-between px-5 py-2 text-sm" style={{ color: INK_SOFT, borderTop: `1px solid ${RULE}` }}>
-          <div>{t("pagination.info", { total: filtered.length, page: currentPage, pages: totalPages })}</div>
-          <div className="flex items-center gap-1">
-            <Button size="sm" variant="outline" className="h-7" disabled={currentPage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>{t("pagination.prev")}</Button>
-            <Button size="sm" variant="outline" className="h-7" disabled={currentPage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>{t("pagination.next")}</Button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
 }
 
 export default function DashboardPage() {
@@ -346,123 +126,57 @@ export default function DashboardPage() {
     return <div className="text-sm text-muted-foreground">{t("dashboard.loading")}</div>;
   }
 
-  const maxStatus = Math.max(1, ...data.by_status.map((s) => s.contract_inclusive_cents));
+  const openProject = (projectId: number) => navigate(`/projects/${projectId}`);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between pb-3" style={{ borderBottom: `2px solid ${INK}` }}>
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight" style={SERIF}>{t("nav.dashboard")}</h1>
-          <p className="text-sm text-muted-foreground">{t("dashboard.subtitle")}</p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={refreshing}
-          onClick={async () => {
-            setRefreshing(true);
-            try { await loadFor(currentId); }
-            finally { setRefreshing(false); }
-          }}
-        >
-          <RefreshCw className={`mr-1 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-          {t("dashboard.refresh")}
-        </Button>
-      </div>
-      <Tabs defaultValue="overview">
-        <TabsList>
-          <TabsTrigger value="overview">{t("dashboard.tabOverview")}</TabsTrigger>
-          <TabsTrigger value="todo">{t("dashboard.tabTodo")}</TabsTrigger>
-          <TabsTrigger value="ranking">{t("dashboard.tabRanking")}</TabsTrigger>
-          <TabsTrigger value="receivables">{t("dashboard.tabReceivables")}</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="space-y-5">
-          <LedgerOverview data={data} t={t} onOpenYear={setOpenYear} />
-        </TabsContent>
-
-        <TabsContent value="todo" className="space-y-4">
-          <TodoTasksCard
-            rows={data.todo_tasks}
-            t={t}
-            onOpen={(projectId) => navigate(`/projects/${projectId}`)}
-            onOpenTask={(p, id) => navigate(`/projects/${p}/tasks/${id}`)}
-            onStart={(row) => openTaskAction(row, "start")}
-            onPause={(row) => openTaskAction(row, "pause")}
-            onResume={(row) => openTaskAction(row, "resume")}
-            onComplete={(row) => openTaskAction(row, "complete")}
-            onClose={closeTask}
-          />
-        </TabsContent>
-
-        <TabsContent value="ranking" className="space-y-4">
-          <LedgerPanel title={t("dashboard.statusDist")} bodyClassName="space-y-2 p-5">
-            {data.archived_count > 0 && <p className="text-xs text-muted-foreground">{t("lifecycle.archivedCount", { count: data.archived_count })}</p>}
-            {data.by_status.length === 0 ? (
-              <div className="text-sm" style={{ color: INK_SOFT }}>{t("dashboard.empty")}</div>
-            ) : data.by_status.map((s) => (
-              <div key={s.status} className="space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span>
-                    {statusLabel(s.status)}
-                    <span className="ml-1.5 tabular-nums" style={{ color: INK_SOFT }}>{s.count}</span>
-                  </span>
-                  <span className="tabular-nums" style={{ color: INK_SOFT }}>{formatCNY(s.contract_inclusive_cents)}</span>
-                </div>
-                <LedgerBar value={s.contract_inclusive_cents} max={maxStatus} color={INDIGO} />
-              </div>
-            ))}
-          </LedgerPanel>
-          <div className="grid grid-cols-2 gap-4">
-            <RankCard title={t("dashboard.topClients")} rows={data.top_clients} t={t} />
-            <RankCard title={t("dashboard.topProjects")} rows={data.top_projects} t={t} />
-          </div>
-        </TabsContent>
-
-        <TabsContent value="receivables" className="space-y-4">
-          <LedgerPanel
-            title={t("dashboard.tabReceivables")}
-            right={
-              <span className="flex items-baseline gap-2">
-                <span className="text-xs" style={{ color: INK_SOFT }}>{t("dashboard.receivablesOutstanding")}</span>
-                <span className="text-lg font-semibold tabular-nums" style={SERIF}>{formatCNY(data.receivables_outstanding_cents)}</span>
-              </span>
-            }
+    <div className="space-y-5">
+      <PageHeader
+        title={t("nav.dashboard")}
+        description={t("dashboard.subtitle")}
+        actions={
+          <Button
+            variant="outline"
+            disabled={refreshing}
+            onClick={async () => {
+              setRefreshing(true);
+              try { await loadFor(currentId); }
+              finally { setRefreshing(false); }
+            }}
           >
-            <Table compact>
-              <TableHeader>
-                <TableRow style={{ borderColor: RULE }}>
-                  <TableHead className="w-28" style={{ color: INK_SOFT }}>{t("dashboard.dueDate")}</TableHead>
-                  <TableHead className="min-w-32" style={{ color: INK_SOFT }}>{t("dashboard.project")}</TableHead>
-                  <TableHead className="min-w-20" style={{ color: INK_SOFT }}>{t("dashboard.client")}</TableHead>
-                  <TableHead className="min-w-24" style={{ color: INK_SOFT }}>{t("payment.name")}</TableHead>
-                  <TableHead className="text-right w-36 whitespace-nowrap" style={{ color: INK_SOFT }}>{t("payment.expectedAmount")}</TableHead>
-                  <TableHead className="w-24" style={{ color: INK_SOFT }}>{t("dashboard.status")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.receivables.length === 0 ? (
-                  <TableRow style={{ borderColor: RULE }}><TableCell colSpan={6} className="p-4 text-sm" style={{ color: INK_SOFT }}>{t("dashboard.noReceivables")}</TableCell></TableRow>
-                ) : data.receivables.map((r, i) => (
-                  <TableRow key={i} className="hover:bg-black/[0.03]" style={{ borderColor: RULE }}>
-                    <TableCell className="whitespace-nowrap tabular-nums" style={r.bucket === "overdue" ? { color: VERMILION } : undefined}>{r.expected_date}</TableCell>
-                    <TableCell className="font-medium">{r.project_name}</TableCell>
-                    <TableCell style={{ color: INK_SOFT }}>{r.client_name || "—"}</TableCell>
-                    <TableCell style={{ color: INK_SOFT }}>{r.name}</TableCell>
-                    <TableCell className="text-right tabular-nums" style={SERIF}>{formatCNY(r.expected_amount_cents)}</TableCell>
-                    <TableCell>
-                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs" style={{ color: INK_SOFT }}>
-                        <span className="h-1.5 w-1.5 rounded-full" style={{ background: LEDGER_BUCKET_DOT[r.bucket] ?? INK_SOFT }} />
-                        {t(`dashboard.bucket.${r.bucket}`)}
-                      </span>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </LedgerPanel>
-        </TabsContent>
-      </Tabs>
+            <RefreshCw className={refreshing ? "animate-spin" : undefined} />
+            {t("dashboard.refresh")}
+          </Button>
+        }
+      />
+
+      <KpiCards data={data} t={t} />
+
+      <div className="flex flex-wrap items-stretch gap-4">
+        <YearChart data={data} t={t} onOpenYear={setOpenYear} className="flex-[3_1_480px]" />
+        <ReceivablesCard data={data} t={t} onOpen={openProject} className="flex-[2_1_340px]" />
+      </div>
+
+      <div className="flex flex-wrap items-start gap-4">
+        <TodoTasksCard
+          className="flex-[3_1_520px]"
+          rows={data.todo_tasks}
+          t={t}
+          handlers={{
+            onOpen: openProject,
+            onOpenTask: (p, id) => navigate(`/projects/${p}/tasks/${id}`),
+            onStart: (row) => openTaskAction(row, "start"),
+            onPause: (row) => openTaskAction(row, "pause"),
+            onResume: (row) => openTaskAction(row, "resume"),
+            onComplete: (row) => openTaskAction(row, "complete"),
+            onClose: closeTask,
+          }}
+        />
+        <div className="flex min-w-0 flex-[2_1_340px] flex-col gap-4">
+          <StatusCard data={data} t={t} />
+          <RankCard title={t("dashboard.topClients")} rows={data.top_clients} t={t} />
+          <RankCard title={t("dashboard.topProjects")} rows={data.top_projects} t={t} />
+        </div>
+      </div>
 
       <Dialog open={!!openYear} onOpenChange={(o) => !o && setOpenYear(null)}>
         <DialogContent className="max-w-3xl">
@@ -471,22 +185,22 @@ export default function DashboardPage() {
           </DialogHeader>
           {openYear && (
             <div className="space-y-3">
-              <div className="grid grid-cols-4 gap-2 rounded-lg p-3 text-sm" style={{ background: PAPER, border: `1px solid ${RULE}`, color: INK }}>
+              <div className="grid grid-cols-4 gap-2 rounded-lg border bg-muted/50 p-3 text-sm">
                 <div className="space-y-0.5">
-                  <div className="text-xs" style={{ color: INK_SOFT }}>{t("dashboard.received")}</div>
-                  <div className="font-medium tabular-nums" style={SERIF}>{formatCNY(openYear.received_inclusive_cents)}</div>
+                  <div className="text-xs text-muted-foreground">{t("dashboard.received")}</div>
+                  <div className="font-medium tabular-nums">{formatCNY(openYear.received_inclusive_cents)}</div>
                 </div>
                 <div className="space-y-0.5">
-                  <div className="text-xs" style={{ color: INK_SOFT }}>{t("financial.generalCost")}</div>
-                  <div className="font-medium tabular-nums" style={{ ...SERIF, color: VERMILION }}>−{formatCNY(openYear.general_cost_cents)}</div>
+                  <div className="text-xs text-muted-foreground">{t("financial.generalCost")}</div>
+                  <div className="font-medium tabular-nums">−{formatCNY(openYear.general_cost_cents)}</div>
                 </div>
                 <div className="space-y-0.5">
-                  <div className="text-xs" style={{ color: INK_SOFT }}>{t("financial.commission")}</div>
-                  <div className="font-medium tabular-nums" style={{ ...SERIF, color: VERMILION }}>−{formatCNY(openYear.commission_cents)}</div>
+                  <div className="text-xs text-muted-foreground">{t("financial.commission")}</div>
+                  <div className="font-medium tabular-nums">−{formatCNY(openYear.commission_cents)}</div>
                 </div>
                 <div className="space-y-0.5">
-                  <div className="text-xs" style={{ color: INK_SOFT }}>{t("dashboard.netLabel")}</div>
-                  <div className="text-lg font-semibold tabular-nums" style={{ ...SERIF, color: INDIGO }}>{formatCNY(openYear.net_cents)}</div>
+                  <div className="text-xs text-muted-foreground">{t("dashboard.netLabel")}</div>
+                  <div className="text-lg font-semibold tabular-nums text-primary-text">{formatCNY(openYear.net_cents)}</div>
                 </div>
               </div>
               <Table compact>
@@ -510,10 +224,10 @@ export default function DashboardPage() {
                       <TableRow key={i}>
                         <TableCell className="font-medium">{r.project_name}</TableCell>
                         <TableCell className="text-muted-foreground">{r.name}</TableCell>
-                        <TableCell className="text-right tabular-nums" style={SERIF}>{formatCNY(r.amount_inclusive_cents)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatCNY(r.amount_inclusive_cents)}</TableCell>
                         <TableCell className="whitespace-nowrap tabular-nums">{r.received_at}</TableCell>
                         <TableCell className="text-right tabular-nums text-muted-foreground">{proj ? formatCNY(share.commission_cents) : "—"}</TableCell>
-                        <TableCell className="text-right font-medium tabular-nums" style={{ ...SERIF, color: INDIGO }}>{proj ? formatCNY(share.net_cents) : "—"}</TableCell>
+                        <TableCell className="text-right font-medium tabular-nums text-primary-text">{proj ? formatCNY(share.net_cents) : "—"}</TableCell>
                       </TableRow>
                     );
                   })}
