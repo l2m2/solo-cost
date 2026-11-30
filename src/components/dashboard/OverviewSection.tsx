@@ -99,12 +99,15 @@ function YearBars({ year, max, t, onOpen }: {
       onClick={() => onOpen(year)}
       className="group flex min-w-0 max-w-[140px] flex-1 flex-col items-center gap-2 rounded-md pt-1 transition-colors hover:bg-muted/60"
     >
-      <div className="flex items-end gap-0.5" style={{ height: CHART_HEIGHT + 22 }}>
+      <div className="flex items-end gap-1" style={{ height: CHART_HEIGHT + 22 }}>
         <div className="flex flex-col items-center gap-1">
-          <span className="text-xs font-semibold tabular-nums">{formatCNYCompact(year.net_cents)}</span>
+          <span className="whitespace-nowrap text-xs font-semibold tabular-nums">{formatCNYCompact(year.net_cents)}</span>
           <div className="w-[22px] rounded-t bg-primary" style={{ height: px(year.net_cents) }} />
         </div>
-        <div className="w-[22px] rounded-t bg-series-2" style={{ height: px(year.received_exclusive_cents) }} />
+        <div className="flex flex-col items-center gap-1">
+          <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{formatCNYCompact(year.received_exclusive_cents)}</span>
+          <div className="w-[22px] rounded-t bg-series-2" style={{ height: px(year.received_exclusive_cents) }} />
+        </div>
       </div>
       <span className="w-full border-t border-strong pb-1 pt-1.5 text-center text-xs tabular-nums text-muted-foreground group-hover:text-foreground">
         {year.year}
