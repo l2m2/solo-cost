@@ -33,7 +33,11 @@
     "trash": "回收站",
     "settings": "设置",
     "companies": "公司管理",
-    "clients": "客户"
+    "clients": "客户",
+    "groupWorkspace": "工作台",
+    "groupRecords": "资料",
+    "lock": "锁定",
+    "main": "主导航"
   },
   "company": {
     "switcher": "切换公司",
@@ -47,7 +51,10 @@
     "notes": "备注",
     "save": "保存",
     "empty": "还没有公司，先创建第一家",
-    "nameRequired": "公司名必填"
+    "nameRequired": "公司名必填",
+    "switcherHint": "切换公司",
+    "none": "尚未创建公司",
+    "choose": "选择公司"
   },
   "category": {
     "title": "成本科目",
@@ -501,5 +508,11 @@
     "created": "创建项目",
     "archivedCount": "其中已归档 {{count}} 个",
     "loading": "正在加载状态记录…"
+  },
+  "theme": {
+    "label": "外观",
+    "light": "浅色",
+    "dark": "深色",
+    "system": "跟随系统"
   }
 }
