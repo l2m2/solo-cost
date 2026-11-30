@@ -15,7 +15,7 @@ const LABELS: Record<ProjectStatus | "archived" | "unknown", string> = {
   in_progress: "进行中",
   delivered: "已交付待结款",
   settled: "已结款",
-  unknown: "原状态未知",
+  unknown: "旧归档项目",
   cancelled: "已取消",
   archived: "已归档",
 };
