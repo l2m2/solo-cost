@@ -185,3 +185,66 @@ pub fn project_financial_summary(
         collection_rate,
     })
 }
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NextPayment {
+    pub name: String,
+    pub expected_amount_cents: i64,
+    pub expected_date: Option<String>,
+}
+
+/// Per-project figures shown on the project list: collection progress, profit
+/// rate and the next unreceived payment node.
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectListStats {
+    pub project_id: i64,
+    pub expected_payment_cents: i64,
+    pub actual_payment_cents: i64,
+    pub collection_rate: f64,
+    pub revenue_tax_exclusive_cents: i64,
+    pub profit_rate: f64,
+    pub next_payment: Option<NextPayment>,
+}
+
+fn next_unreceived_payment(conn: &Connection, project_id: i64) -> AppResult<Option<NextPayment>> {
+    // Dated nodes first, earliest due first; undated nodes fall back to sort order.
+    let mut stmt = conn.prepare(
+        "SELECT name, expected_amount_cents, expected_date FROM contract_payments
+         WHERE project_id = ?1 AND deleted_at IS NULL AND actual_received_at IS NULL
+         ORDER BY expected_date IS NULL, expected_date, sort_order, id
+         LIMIT 1",
+    )?;
+    let mut rows = stmt.query([project_id])?;
+    match rows.next()? {
+        Some(r) => Ok(Some(NextPayment {
+            name: r.get(0)?,
+            expected_amount_cents: r.get(1)?,
+            expected_date: r.get(2)?,
+        })),
+        None => Ok(None),
+    }
+}
+
+pub fn project_list_stats(conn: &Connection, company_id: i64) -> AppResult<Vec<ProjectListStats>> {
+    let mut stmt = conn.prepare(
+        "SELECT id FROM projects WHERE company_id = ?1 AND deleted_at IS NULL ORDER BY id DESC",
+    )?;
+    let ids = stmt
+        .query_map([company_id], |r| r.get::<_, i64>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut out = Vec::with_capacity(ids.len());
+    for id in ids {
+        let f = project_financial_summary(conn, id)?;
+        out.push(ProjectListStats {
+            project_id: id,
+            expected_payment_cents: f.expected_payment_cents,
+            actual_payment_cents: f.actual_payment_cents,
+            collection_rate: f.collection_rate,
+            revenue_tax_exclusive_cents: f.revenue_tax_exclusive_cents,
+            profit_rate: f.profit_rate,
+            next_payment: next_unreceived_payment(conn, id)?,
+        });
+    }
+    Ok(out)
+}

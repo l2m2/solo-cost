@@ -99,7 +99,18 @@
     "delete": "删除项目",
     "deleteConfirm": "确认删除项目「{{name}}」？该项目下的成本将一并被软删除，可在回收站恢复。",
     "typeToConfirm": "输入项目代号确认删除",
-    "openDetail": "查看详情"
+    "openDetail": "查看详情",
+    "colContract": "合同额",
+    "colCollection": "回款",
+    "colProfitRate": "毛利率",
+    "colNextPayment": "下一笔收款",
+    "colDue": "截止",
+    "summary": "{{count}} 个项目 · 合同额 {{contract}} · 未收 {{outstanding}}",
+    "settledAll": "已结清",
+    "noPayments": "未设收款节点",
+    "taxExclusiveShort": "不含税",
+    "searchPlaceholder": "按项目名或客户筛选",
+    "listHint": "已归档、已取消的项目在「全部项目」中查看 · 点击行进入详情"
   },
   "module": {
     "title": "模块",

@@ -441,3 +441,11 @@ pub fn get_project_financial_summary(
         crate::domain::profit::project_financial_summary(c, id)
     })
 }
+
+#[tauri::command]
+pub fn list_project_stats(
+    state: tauri::State<AppState>,
+    company_id: i64,
+) -> AppResult<Vec<crate::domain::profit::ProjectListStats>> {
+    with_conn(&state, |c| crate::domain::profit::project_list_stats(c, company_id))
+}

@@ -69,6 +69,7 @@ pub fn run() {
             commands::projects::list_project_status_events,
             commands::projects::delete_project,
             commands::projects::get_project_financial_summary,
+            commands::projects::list_project_stats,
             commands::search::search,
             commands::costs::list_cost_entries,
             commands::costs::create_cost_entry,

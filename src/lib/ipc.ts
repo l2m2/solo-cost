@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import type { Project, ProjectStatusEvent } from "@/types";
+import type { Project, ProjectListStats, ProjectStatusEvent } from "@/types";
 
 export async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>(cmd, args);
@@ -16,4 +16,8 @@ export function listProjectStatusEvents(id: number): Promise<ProjectStatusEvent[
 
 export function changeProjectStatus(id: number, status: string, target?: string, reason?: string): Promise<Project> {
   return call("set_project_status", { id, status, target, reason });
+}
+
+export function listProjectStats(companyId: number): Promise<ProjectListStats[]> {
+  return call("list_project_stats", { companyId });
 }

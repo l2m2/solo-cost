@@ -1,14 +1,12 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { MoreHorizontal } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
@@ -18,15 +16,34 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { FormDialogContent, useFormDialog } from "@/components/ui/form-dialog";
 import { MoneyInput } from "@/components/forms/MoneyInput";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { ProjectsTable } from "@/components/projects/ProjectsTable";
+import { listProjectStats } from "@/lib/ipc";
 import { formatCNY } from "@/lib/money";
-import { STATUS_OPTIONS, statusBadgeClass, statusLabel } from "@/lib/status";
+import { cn } from "@/lib/utils";
+import { STATUS_OPTIONS, statusLabel } from "@/lib/status";
 import { useCompanyStore } from "@/stores/company";
 import { useProjectsStore } from "@/stores/projects";
 import { useClientsStore } from "@/stores/clients";
-import type { Client, Project, ProjectInput } from "@/types";
+import type { Client, Project, ProjectInput, ProjectListStats } from "@/types";
+
+function FilterChip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-7 items-center gap-1.5 rounded-md border border-transparent px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-hover hover:text-foreground",
+        selected && "border-border bg-background font-semibold text-foreground hover:bg-background",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
 
 export default function ProjectsListPage() {
-  const navigate = useNavigate();
   const [filters, setFilters] = useSearchParams();
   const showAll = filters.get("scope") === "all";
   const statusFilter = filters.get("status") ?? "__all";
@@ -54,24 +71,66 @@ export default function ProjectsListPage() {
     }
   }, [currentId, clientsLoadedFor, loadClients]);
 
+  const [query, setQuery] = useState("");
+  const [stats, setStats] = useState<Map<number, ProjectListStats>>(new Map());
+
+  // Stats are derived from payments/costs/time logs, so refetch whenever the
+  // project list itself changes (create, edit, status change, delete).
+  useEffect(() => {
+    if (currentId == null) return;
+    let active = true;
+    listProjectStats(currentId)
+      .then((rows) => { if (active) setStats(new Map(rows.map((r) => [r.project_id, r]))); })
+      .catch((e: unknown) => { if (active) toast.error(t("common.error", { msg: String(e) })); });
+    return () => { active = false; };
+  }, [currentId, list, t]);
+
   if (currentId == null) {
     return <div className="text-sm text-muted-foreground">请先选择公司</div>;
   }
 
-  const visible = list.filter((project) => {
+  const keyword = query.trim().toLowerCase();
+  const inScope = list.filter((project) => {
     if (project.company_id !== currentId) return false;
     if (!showAll && (project.is_archived || project.status === "cancelled")) return false;
-    if (statusFilter === "archived") return project.is_archived;
-    return statusFilter === "__all" || project.status === statusFilter;
+    if (!keyword) return true;
+    return project.name.toLowerCase().includes(keyword)
+      || (project.client_name ?? "").toLowerCase().includes(keyword);
   });
+  const matchesStatus = (project: Project, value: string) => {
+    if (value === "archived") return project.is_archived;
+    return value === "__all" || project.status === value;
+  };
+  const visible = inScope.filter((project) => matchesStatus(project, statusFilter));
+  const statusChips = [
+    ...STATUS_OPTIONS.filter((o) => showAll || o.value !== "cancelled"),
+    ...(showAll ? [{ value: "archived", label: statusLabel("archived") }] : []),
+  ];
+  const setStatusFilter = (value: string) => {
+    const next = new URLSearchParams(filters);
+    if (value === "__all") next.delete("status");
+    else next.set("status", value);
+    setFilters(next, { replace: true });
+  };
+
+  const contractTotal = visible.reduce((sum, p) => sum + p.contract_amount_cents, 0);
+  const outstandingTotal = visible.reduce((sum, p) => {
+    const st = stats.get(p.id);
+    return sum + (st ? Math.max(0, st.expected_payment_cents - st.actual_payment_cents) : 0);
+  }, 0);
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">{t("project.title")}</h1>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title={t("project.title")}
+        description={t("project.summary", {
+          count: visible.length,
+          contract: formatCNY(contractTotal),
+          outstanding: formatCNY(outstandingTotal),
+        })}
+        actions={
           <Dialog open={openNew} onOpenChange={setOpenNew}>
-            <DialogTrigger asChild><Button>{t("project.create")}</Button></DialogTrigger>
+            <DialogTrigger asChild><Button><Plus />{t("project.create")}</Button></DialogTrigger>
             <FormDialogContent className="max-w-lg">
               <DialogHeader><DialogTitle>{t("project.create")}</DialogTitle></DialogHeader>
               <ProjectForm
@@ -85,103 +144,66 @@ export default function ProjectsListPage() {
               />
             </FormDialogContent>
           </Dialog>
-        </div>
-      </div>
+        }
+      />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex rounded-md bg-muted p-1" role="group" aria-label={t("project.scope")}>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="inline-flex gap-0.5 rounded-lg bg-muted p-[3px]" role="group" aria-label={t("project.scope")}>
           {(["current", "all"] as const).map((scope) => {
             const selected = (scope === "all") === showAll;
             return (
-              <Button key={scope} size="sm" variant={selected ? "secondary" : "ghost"}
-                className={selected ? "bg-background shadow-sm hover:bg-background" : "text-muted-foreground"}
-                aria-pressed={selected}
+              <FilterChip key={scope} selected={selected}
                 onClick={() => setFilters(scope === "all" ? { scope } : {}, { replace: true })}>
                 {t(scope === "all" ? "project.allProjects" : "project.currentProjects")}
-              </Button>
+              </FilterChip>
             );
           })}
         </div>
-        <Select value={statusFilter} onValueChange={(value) => {
-          const next = new URLSearchParams(filters);
-          if (value === "__all") next.delete("status");
-          else next.set("status", value);
-          setFilters(next, { replace: true });
-        }}>
-          <SelectTrigger className="w-36" aria-label={t("project.filterByStatus")}><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all">{t("project.allStatuses")}</SelectItem>
-            {STATUS_OPTIONS.filter((o) => showAll || o.value !== "cancelled").map((o) => (
-              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-            ))}
-            {showAll && <SelectItem value="archived">{statusLabel("archived")}</SelectItem>}
-          </SelectContent>
-        </Select>
+        <div className="h-5 w-px bg-border" />
+        <div className="flex flex-wrap gap-0.5" role="group" aria-label={t("project.filterByStatus")}>
+          <FilterChip selected={statusFilter === "__all"} onClick={() => setStatusFilter("__all")}>
+            {t("project.allStatuses")} <span className="text-xs font-normal tabular-nums text-muted-foreground">{inScope.length}</span>
+          </FilterChip>
+          {statusChips.map((o) => {
+            const count = inScope.filter((p) => matchesStatus(p, o.value)).length;
+            if (count === 0 && statusFilter !== o.value) return null;
+            return (
+              <FilterChip key={o.value} selected={statusFilter === o.value} onClick={() => setStatusFilter(o.value)}>
+                {o.label} <span className="text-xs font-normal tabular-nums text-muted-foreground">{count}</span>
+              </FilterChip>
+            );
+          })}
+        </div>
+        <label className="ml-auto flex h-8 min-w-[220px] items-center gap-2 rounded-md border bg-background px-2.5 text-muted-foreground focus-within:border-primary">
+          <Search className="h-3.5 w-3.5" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("project.searchPlaceholder")}
+            aria-label={t("project.searchPlaceholder")}
+            className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
+          />
+        </label>
       </div>
 
       {visible.length === 0 ? (
-        <Card><CardContent className="p-6 text-sm text-muted-foreground">{t("project.empty")}</CardContent></Card>
+        <div className="rounded-xl border bg-card p-10 text-center text-sm text-muted-foreground">{t("project.empty")}</div>
       ) : (
-        <div className="grid gap-3">
-          {visible.map((p) => (
-            <Card key={p.id} onDoubleClick={(event) => {
-              const target = event.target;
-              if (!(target instanceof Element) || !event.currentTarget.contains(target)) return;
-              if (target.closest("a, button")) return;
-              navigate(`/projects/${p.id}`);
-            }}>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
-                <div className="space-y-1">
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <Link to={`/projects/${p.id}`} className="hover:underline">{p.name}</Link>
-                    <span className={`text-xs px-2 py-0.5 rounded ${statusBadgeClass(p.status)}`}>
-                      {statusLabel(p.status)}
-                    </span>
-                    {p.is_archived && <span className="text-xs text-muted-foreground">{statusLabel("archived")}</span>}
-                  </CardTitle>
-                  {p.client_name && (
-                    <div className="text-xs text-muted-foreground">{t("project.client")}：{p.client_name}</div>
-                  )}
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="text-right">
-                    <div className="text-sm font-medium">{formatCNY(p.contract_amount_cents)}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {p.contract_amount_is_tax_inclusive ? "含税" : "不含税"} · 税率 {(p.tax_rate * 100).toFixed(2)}%
-                    </div>
-                  </div>
-                  <div className="flex gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>编辑</Button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button size="icon" variant="ghost" className="size-9"
-                          aria-label={p.name + " · " + t("lifecycle.more")}>
-                          <MoreHorizontal />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {!p.is_archived && <>
-                          <DropdownMenuItem onSelect={async () => {
-                            try { await setStatus(p.id, "archive"); }
-                            catch (e) { toast.error(t("common.error", { msg: String(e) })); }
-                          }}>
-                            {t("lifecycle.archive")}
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                        </>}
-                        <DropdownMenuItem className="text-destructive focus:text-destructive"
-                          onSelect={() => { setDeleteTarget(p); setDeleteInput(""); }}>
-                          {t("project.delete")}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </div>
-              </CardHeader>
-            </Card>
-          ))}
-        </div>
+        <ProjectsTable
+          projects={visible}
+          stats={stats}
+          actions={{
+            onEdit: setEditing,
+            onArchive: async (p) => {
+              try { await setStatus(p.id, "archive"); }
+              catch (e) { toast.error(t("common.error", { msg: String(e) })); }
+            },
+            onDelete: (p) => { setDeleteTarget(p); setDeleteInput(""); },
+          }}
+        />
       )}
+      <p className="text-xs text-muted-foreground">{t("project.listHint")}</p>
 
       <Dialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) { setDeleteTarget(null); setDeleteInput(""); } }}>
         <DialogContent className="max-w-sm">

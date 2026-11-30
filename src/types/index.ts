@@ -264,6 +264,22 @@ export interface TimeLogUpdateInput {
   notes?: string | null;
 }
 
+export interface NextPayment {
+  name: string;
+  expected_amount_cents: number;
+  expected_date: string | null;
+}
+
+export interface ProjectListStats {
+  project_id: number;
+  expected_payment_cents: number;
+  actual_payment_cents: number;
+  collection_rate: number;
+  revenue_tax_exclusive_cents: number;
+  profit_rate: number;
+  next_payment: NextPayment | null;
+}
+
 export interface ProjectFinancialSummary {
   revenue_tax_inclusive_cents: number;
   revenue_tax_exclusive_cents: number;
