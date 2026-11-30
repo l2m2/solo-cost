@@ -349,7 +349,9 @@
     "hoursRequired": "工时需在 0-24 之间",
     "dateRequired": "工作日期必填",
     "memberRequired": "请选择成员",
-    "snapshotHint": "录入时锁定该成员的日成本快照，后续调薪不影响本条记录"
+    "snapshotHint": "录入时锁定该成员的日成本快照，后续调薪不影响本条记录",
+    "record": "记录",
+    "notesPlaceholder": "做了什么（选填）"
   },
   "financial": {
     "contractInclusive": "含税合同额",

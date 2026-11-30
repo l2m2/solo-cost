@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ChevronLeft, Play, Pause, PlayCircle, CheckCircle, Archive, Trash2 } from "lucide-react";
+import { Play, Pause, PlayCircle, CheckCircle, Archive, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Panel } from "@/components/ui/panel";
+import { StatusPill } from "@/components/ui/status-pill";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FormDialogContent } from "@/components/ui/form-dialog";
 import { call } from "@/lib/ipc";
@@ -19,7 +20,7 @@ import { StatusTransitionDialog, TASK_STATUS_BADGE_CLASS, type TransitionMode }
   from "@/components/tasks/StatusTransitionDialog";
 import { Timeline } from "@/components/tasks/Timeline";
 import { NoteComposer } from "@/components/tasks/NoteComposer";
-import TimeLogForm from "@/components/tasks/TimeLogForm";
+import { ActivityComposer } from "@/components/tasks/ActivityComposer";
 import { TaskInfoCard } from "@/components/tasks/TaskInfoCard";
 import { TaskDescriptionCard } from "@/components/tasks/TaskDescriptionCard";
 import { TimeLogEditForm } from "@/routes/projects/tasks/panel";
@@ -35,7 +36,6 @@ export default function TaskDetailPage() {
   const [project, setProject] = useState<Project | null>(null);
   const [task, setTask] = useState<Task | null>(null);
   const [mode, setMode] = useState<TransitionMode | null>(null);
-  const [openNewLog, setOpenNewLog] = useState(false);
   const [editingLog, setEditingLog] = useState<TimeLog | null>(null);
   const [editingNote, setEditingNote] = useState<TaskEvent | null>(null);
 
@@ -134,77 +134,52 @@ export default function TaskDetailPage() {
     }
   };
 
+  const closeTask = async () => {
+    try { await setStatus(tid, { to: "closed" }, pid); await reloadTask(); await loadEvents(tid); }
+    catch (e: unknown) { toast.error(t("common.error", { msg: String(e) })); }
+  };
+  const removeTask = async () => {
+    const ok = await confirmDialog(t("task.deleteConfirm", { title: task.title }), {
+      title: t("task.delete"),
+      kind: "warning",
+      okLabel: t("task.delete"),
+      cancelLabel: t("common.cancel"),
+    });
+    if (!ok) return;
+    try { await softDeleteTask(tid, pid); navigate(`/projects/${pid}`); }
+    catch (e: unknown) { toast.error(t("common.error", { msg: String(e) })); }
+  };
+  const canFinish = task.status === "in_progress" || task.status === "paused";
+
   return (
     <div className="space-y-4">
-      <button
-        className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        title={t("task.backToList")}
-        onClick={backToList}
-      >
-        <ChevronLeft className="h-4 w-4" />
-        {project.name} / {t("task.title")}
-      </button>
+      <nav aria-label="breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Link to="/projects" className="hover:text-foreground">{t("project.title")}</Link>
+        <span aria-hidden>/</span>
+        <Link to={`/projects/${pid}`} className="truncate hover:text-foreground">{project.name}</Link>
+        <span aria-hidden>/</span>
+        <button type="button" className="hover:text-foreground" title={t("task.backToList")} onClick={backToList}>
+          {t("task.title")}
+        </button>
+      </nav>
 
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-2 min-w-0">
-          <h1 className="text-xl font-semibold truncate">{task.title}</h1>
-          <Badge variant="secondary" className={`whitespace-nowrap ${TASK_STATUS_BADGE_CLASS[task.status] ?? ""}`}>
-            {t(`taskStatus.${task.status}`)}
-          </Badge>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
-          {task.status === "todo" && (
-            <Button size="sm" variant="outline" onClick={() => setMode("start")}>
-              <Play className="h-4 w-4 mr-1" />{t("task.startTitle")}
-            </Button>
-          )}
-          {task.status === "in_progress" && (
-            <Button size="sm" variant="outline" onClick={() => setMode("pause")}>
-              <Pause className="h-4 w-4 mr-1" />{t("task.pauseTitle")}
-            </Button>
-          )}
-          {task.status === "paused" && (
-            <Button size="sm" variant="outline" onClick={() => setMode("resume")}>
-              <PlayCircle className="h-4 w-4 mr-1" />{t("task.resumeTitle")}
-            </Button>
-          )}
-          {(task.status === "in_progress" || task.status === "paused") && (
-            <Button size="sm" variant="outline" onClick={() => setMode("complete")}>
-              <CheckCircle className="h-4 w-4 mr-1" />{t("task.completeTitle")}
-            </Button>
-          )}
-          {task.status === "done" && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={async () => {
-                try { await setStatus(tid, { to: "closed" }, pid); await reloadTask(); await loadEvents(tid); }
-                catch (e: unknown) { toast.error(t("common.error", { msg: String(e) })); }
-              }}
-            ><Archive className="h-4 w-4 mr-1" />{t("task.closeTitle")}</Button>
-          )}
-          <Button
-            size="sm"
-            variant="ghost"
-            title={t("task.deleteTitle")}
-            aria-label={t("task.deleteTitle")}
-            onClick={async () => {
-              const ok = await confirmDialog(t("task.deleteConfirm", { title: task.title }), {
-                title: t("task.delete"),
-                kind: "warning",
-                okLabel: t("task.delete"),
-                cancelLabel: t("common.cancel"),
-              });
-              if (!ok) return;
-              try { await softDeleteTask(tid, pid); navigate(`/projects/${pid}`); }
-              catch (e: unknown) { toast.error(t("common.error", { msg: String(e) })); }
-            }}
-          ><Trash2 className="h-4 w-4" /></Button>
-        </div>
-      </div>
+      <PageHeader
+        title={task.title}
+        badge={<StatusPill className={TASK_STATUS_BADGE_CLASS[task.status]}>{t(`taskStatus.${task.status}`)}</StatusPill>}
+        actions={<>
+          <Button size="icon" variant="ghost" className="text-muted-foreground" title={t("task.deleteTitle")} aria-label={t("task.deleteTitle")} onClick={removeTask}>
+            <Trash2 />
+          </Button>
+          {task.status === "todo" && <Button onClick={() => setMode("start")}><Play />{t("task.startTitle")}</Button>}
+          {task.status === "in_progress" && <Button variant="outline" onClick={() => setMode("pause")}><Pause />{t("task.pauseTitle")}</Button>}
+          {task.status === "paused" && <Button variant="outline" onClick={() => setMode("resume")}><PlayCircle />{t("task.resumeTitle")}</Button>}
+          {canFinish && <Button onClick={() => setMode("complete")}><CheckCircle />{t("task.completeTitle")}</Button>}
+          {task.status === "done" && <Button variant="outline" onClick={closeTask}><Archive />{t("task.closeTitle")}</Button>}
+        </>}
+      />
 
       {pausedDays && (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">
+        <div className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-2 text-[13px] text-warning">
           {t("task.pausedFor", { days: pausedDays.days })}
           {pausedDays.reason ? ` · ${pausedDays.reason}` : ""}
         </div>
@@ -217,15 +192,14 @@ export default function TaskDetailPage() {
         <div className="space-y-4 lg:col-span-2">
           <TaskDescriptionCard description={task.description} onSave={saveDescription} />
 
-          <Card>
-            <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-              <CardTitle className="text-sm">{t("timeline.title")}</CardTitle>
-              <Button size="sm" variant="outline" className="h-7" onClick={() => setOpenNewLog(true)}>
-                {t("timelog.add")}
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <NoteComposer onSubmit={(body) => createNote(tid, body)} />
+          <Panel title={t("timeline.title")} bodyClassName="space-y-4 px-[18px] py-3.5">
+              <ActivityComposer
+                taskId={tid}
+                members={members.filter((m) => m.is_active)}
+                defaultMemberId={task.assignee_id}
+                onLog={async (input) => { await createLog(input, pid); await reloadTask(); }}
+                onNote={(body) => createNote(tid, body)}
+              />
               <Timeline
                 events={events}
                 logs={logs}
@@ -249,8 +223,7 @@ export default function TaskDetailPage() {
                   catch (err: unknown) { toast.error(t("common.error", { msg: String(err) })); }
                 }}
               />
-            </CardContent>
-          </Card>
+          </Panel>
         </div>
 
         <div>
@@ -285,21 +258,6 @@ export default function TaskDetailPage() {
               onCancel={() => setMode(null)}
             />
           )}
-        </FormDialogContent>
-      </Dialog>
-
-      <Dialog open={openNewLog} onOpenChange={setOpenNewLog}>
-        <FormDialogContent>
-          <DialogHeader><DialogTitle>{t("timelog.add")}</DialogTitle></DialogHeader>
-          <TimeLogForm
-            taskId={tid}
-            members={members.filter((m) => m.is_active)}
-            onCancel={() => setOpenNewLog(false)}
-            onSubmit={async (input) => {
-              try { await createLog(input, pid); setOpenNewLog(false); await reloadTask(); }
-              catch (e: unknown) { toast.error(t("common.error", { msg: String(e) })); }
-            }}
-          />
         </FormDialogContent>
       </Dialog>
 
