@@ -2,29 +2,84 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Theme tokens. Neutral zinc surfaces + one accent (ink green). Status hues
+ * carry meaning only: negative = overdue/risk, warning = paused/awaiting
+ * payment, positive = done/settled. Dark values are picked separately rather
+ * than inverted so each hue keeps its contrast on the dark surfaces.
+ */
 @layer base {
   :root {
     --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
+    --foreground: 240 5.9% 10%;
+    --canvas: 0 0% 98%;
+    --sidebar: 240 4.8% 95.9%;
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
+    --card-foreground: 240 5.9% 10%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
+    --popover-foreground: 240 5.9% 10%;
+    --primary: 175 77% 26%;
+    --primary-foreground: 0 0% 100%;
+    --primary-text: 175 77% 26%;
+    --primary-soft: 175 77% 26% / 0.1;
     --secondary: 240 4.8% 95.9%;
     --secondary-foreground: 240 5.9% 10%;
     --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
+    --muted-foreground: 240 4% 39%;
     --accent: 240 4.8% 95.9%;
     --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
+    --hover: 240 6% 92%;
+    --strong: 240 4.9% 83.9%;
+    --destructive: 21 90% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --negative: 21 90% 40%;
+    --warning: 36 100% 27%;
+    --positive: 252 56% 57%;
+    --series-2: 227 12% 81%;
     --border: 240 5.9% 90%;
     --input: 240 5.9% 90%;
-    --ring: 240 5.9% 10%;
-    --radius: 0.5rem;
+    --ring: 175 77% 26%;
+    --radius: 0.625rem;
   }
+
+  .dark {
+    --background: 240 8% 10%;
+    --foreground: 240 7% 93%;
+    --canvas: 240 8% 7%;
+    --sidebar: 240 10% 6%;
+    --card: 240 8% 10%;
+    --card-foreground: 240 7% 93%;
+    --popover: 240 7% 12%;
+    --popover-foreground: 240 7% 93%;
+    --primary: 175 77% 26%;
+    --primary-foreground: 0 0% 100%;
+    --primary-text: 172 45% 58%;
+    --primary-soft: 175 77% 40% / 0.24;
+    --secondary: 240 7% 14%;
+    --secondary-foreground: 240 7% 93%;
+    --muted: 240 7% 14%;
+    --muted-foreground: 240 5% 65%;
+    --accent: 240 7% 16%;
+    --accent-foreground: 240 7% 93%;
+    --hover: 240 7% 16%;
+    --strong: 240 6% 24%;
+    --destructive: 23 89% 64%;
+    --destructive-foreground: 240 8% 10%;
+    --negative: 23 89% 64%;
+    --warning: 43 74% 57%;
+    --positive: 252 71% 79%;
+    --series-2: 231 8% 31%;
+    --border: 240 8% 18%;
+    --input: 240 8% 22%;
+    --ring: 172 45% 58%;
+  }
+
   * { @apply border-border; }
-  body { @apply bg-background text-foreground; font-family: ui-sans-serif, system-ui, sans-serif; }
+  html { color-scheme: light; }
+  html.dark { color-scheme: dark; }
+  body {
+    @apply bg-canvas text-foreground antialiased;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB",
+      "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
 }

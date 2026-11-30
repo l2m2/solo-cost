@@ -21,14 +21,14 @@ const LABELS: Record<ProjectStatus | "archived" | "unknown", string> = {
 };
 
 const BADGE_CLASSES: Record<ProjectStatus | "archived" | "unknown", string> = {
-  negotiating: "bg-slate-100 text-slate-700",
-  pending: "bg-blue-100 text-blue-700",
-  in_progress: "bg-amber-100 text-amber-700",
-  delivered: "bg-purple-100 text-purple-700",
-  settled: "bg-emerald-100 text-emerald-700",
-  cancelled: "bg-rose-100 text-rose-700",
-  unknown: "bg-zinc-100 text-zinc-500",
-  archived: "bg-zinc-100 text-zinc-500",
+  negotiating: "bg-muted text-muted-foreground",
+  pending: "bg-muted text-muted-foreground",
+  in_progress: "bg-primary-soft text-primary-text",
+  delivered: "bg-warning/15 text-warning",
+  settled: "bg-positive/15 text-positive",
+  cancelled: "bg-muted text-muted-foreground line-through",
+  unknown: "bg-muted text-muted-foreground opacity-75",
+  archived: "bg-muted text-muted-foreground opacity-75",
 };
 
 export function statusLabel(s: string): string {
@@ -36,7 +36,7 @@ export function statusLabel(s: string): string {
 }
 
 export function statusBadgeClass(s: string): string {
-  return BADGE_CLASSES[s as ProjectStatus] ?? "bg-zinc-100 text-zinc-700";
+  return BADGE_CLASSES[s as ProjectStatus] ?? "bg-muted text-muted-foreground";
 }
 
 export const STATUS_OPTIONS = STATUS_VALUES.map((v) => ({

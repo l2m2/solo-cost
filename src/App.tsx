@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { ThemeProvider } from "next-themes";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { useAuthStore } from "@/stores/auth";
@@ -37,6 +38,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   return (
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
     <BrowserRouter>
       <AuthGate>
         <Routes>
@@ -58,5 +60,6 @@ export default function App() {
       </AuthGate>
       <Toaster richColors position="top-right" />
     </BrowserRouter>
+    </ThemeProvider>
   );
 }

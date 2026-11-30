@@ -10,11 +10,11 @@ import { nowDatetimeLocal } from "@/lib/time";
 import type { StatusChange, Task, TaskInput } from "@/types";
 
 export const TASK_STATUS_BADGE_CLASS: Record<string, string> = {
-  todo: "bg-slate-100 text-slate-700",
-  in_progress: "bg-amber-100 text-amber-700",
-  paused: "bg-rose-100 text-rose-700",
-  done: "bg-emerald-100 text-emerald-700",
-  closed: "bg-zinc-200 text-zinc-500",
+  todo: "bg-muted text-muted-foreground",
+  in_progress: "bg-primary-soft text-primary-text",
+  paused: "bg-warning/15 text-warning",
+  done: "bg-positive/15 text-positive",
+  closed: "bg-muted text-muted-foreground opacity-75",
 };
 
 export type TransitionMode = "start" | "complete" | "pause" | "resume";
