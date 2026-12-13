@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## Unreleased
+## 0.10.0 (2026-12-13)
 
 ### Added
 - 收款节点支持分多笔登记实收：客户分次付款时逐笔记录金额和日期，节点显示「未收 / 部分已收 / 已收 / 已结清」状态及剩余未收金额
