@@ -51,7 +51,7 @@ function NextPaymentCell({ stats, t }: { stats?: ProjectListStats; t: TFunction 
   const overdueDays = next.expected_date ? daysBetween(next.expected_date, todayIso()) : 0;
   return (
     <div className="min-w-0">
-      <div className="truncate tabular-nums">{next.name} {formatCNY(next.expected_amount_cents)}</div>
+      <div className="truncate tabular-nums">{next.name} {formatCNY(next.outstanding_cents)}</div>
       {next.expected_date && (
         <div className={`text-xs tabular-nums ${overdueDays > 0 ? "text-negative" : "text-muted-foreground"}`}>
           {overdueDays > 0

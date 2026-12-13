@@ -49,6 +49,7 @@ pub struct ReceivableRow {
     pub client_name: String,
     pub name: String,
     pub expected_amount_cents: i64,
+    pub outstanding_cents: i64,
     pub expected_date: String,
     pub bucket: String, // "overdue" | "soon" | "future"
 }
@@ -224,9 +225,9 @@ pub fn company_dashboard(
     let mut project_ranks: Vec<RankRow> = Vec::new();
 
     let mut paystmt = conn.prepare(
-        "SELECT name, actual_amount_cents, actual_received_at
-         FROM contract_payments
-         WHERE project_id = ?1 AND deleted_at IS NULL AND actual_received_at IS NOT NULL",
+        "SELECT cp.name, r.amount_cents, r.received_at
+         FROM payment_receipts r JOIN contract_payments cp ON cp.id = r.payment_id
+         WHERE cp.project_id = ?1 AND cp.deleted_at IS NULL",
     )?;
     let mut coststmt = conn.prepare(
         "SELECT COALESCE(SUM(amount_cents),0) FROM cost_entries
@@ -372,22 +373,32 @@ pub fn company_dashboard(
 
     // receivables
     let mut rstmt = conn.prepare(
-        "SELECT cp.project_id, p.name, COALESCE(c.name, ''), cp.name, cp.expected_amount_cents, cp.expected_date
-         FROM contract_payments cp
-         JOIN projects p ON p.id = cp.project_id
-         LEFT JOIN clients c ON c.id = p.client_id
-         WHERE p.company_id = ?1 AND p.deleted_at IS NULL AND cp.deleted_at IS NULL
-           AND cp.actual_received_at IS NULL AND cp.expected_date IS NOT NULL
-         ORDER BY cp.expected_date ASC",
+        "SELECT project_id, project_name, client_name, name, expected_amount_cents,
+                outstanding, expected_date
+         FROM (
+             SELECT cp.project_id, p.name AS project_name, COALESCE(c.name, '') AS client_name,
+                    cp.name, cp.expected_amount_cents, cp.expected_date,
+                    cp.expected_amount_cents - COALESCE(
+                        (SELECT SUM(r.amount_cents) FROM payment_receipts r
+                         WHERE r.payment_id = cp.id), 0) AS outstanding
+             FROM contract_payments cp
+             JOIN projects p ON p.id = cp.project_id
+             LEFT JOIN clients c ON c.id = p.client_id
+             WHERE p.company_id = ?1 AND p.deleted_at IS NULL AND cp.deleted_at IS NULL
+               AND cp.settled_at IS NULL AND cp.expected_date IS NOT NULL
+         )
+         WHERE outstanding > 0
+         ORDER BY expected_date ASC",
     )?;
     let rows = rstmt.query_map([company_id], |r| {
         Ok((
             r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?,
-            r.get::<_, String>(3)?, r.get::<_, i64>(4)?, r.get::<_, String>(5)?,
+            r.get::<_, String>(3)?, r.get::<_, i64>(4)?, r.get::<_, i64>(5)?,
+            r.get::<_, String>(6)?,
         ))
     })?;
     for row in rows {
-        let (pid, pname, cname, name, amt, edate) = row?;
+        let (pid, pname, cname, name, amt, outstanding, edate) = row?;
         let bucket = if edate.as_str() < today {
             "overdue"
         } else if edate.as_str() <= soon_cutoff.as_str() {
@@ -395,10 +406,11 @@ pub fn company_dashboard(
         } else {
             "future"
         };
-        out.receivables_outstanding_cents += amt;
+        out.receivables_outstanding_cents += outstanding;
         out.receivables.push(ReceivableRow {
             project_id: pid, project_name: pname, client_name: cname, name,
-            expected_amount_cents: amt, expected_date: edate, bucket: bucket.to_string(),
+            expected_amount_cents: amt, outstanding_cents: outstanding, expected_date: edate,
+            bucket: bucket.to_string(),
         });
     }
 

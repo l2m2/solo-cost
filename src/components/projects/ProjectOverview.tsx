@@ -8,7 +8,7 @@ import { Panel } from "@/components/ui/panel";
 import { formatCNY } from "@/lib/money";
 import { daysBetween, todayIso } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import type { ContractPayment, ModuleLaborStat, Project, ProjectFinancialSummary } from "@/types";
+import type { ContractPayment, ModuleLaborStat, PaymentStatus, Project, ProjectFinancialSummary } from "@/types";
 
 const money = (value?: number) => (value == null ? "—" : formatCNY(value));
 const percent = (value?: number, digits = 1) => (value == null ? "—" : `${(value * 100).toFixed(digits)}%`);
@@ -65,11 +65,28 @@ export function ProjectKpiStrip({ financial }: { financial: ProjectFinancialSumm
   );
 }
 
-function PaymentMarker({ received, overdue }: { received: boolean; overdue: boolean }) {
-  if (received) {
+function PaymentMarker({ status, overdue }: { status: PaymentStatus; overdue: boolean }) {
+  if (status === "received" || status === "settled") {
     return (
-      <span className="mt-0.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-positive text-background">
+      <span
+        className={cn(
+          "mt-0.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-background",
+          status === "received" ? "bg-positive" : "bg-muted-foreground",
+        )}
+      >
         <Check className="h-3 w-3" strokeWidth={3} />
+      </span>
+    );
+  }
+  if (status === "partial") {
+    return (
+      <span
+        className={cn(
+          "relative ml-0.5 mt-1 h-3.5 w-3.5 overflow-hidden rounded-full border-2",
+          overdue ? "border-negative" : "border-warning",
+        )}
+      >
+        <span className={cn("absolute inset-y-0 left-0 w-1/2", overdue ? "bg-negative" : "bg-warning")} />
       </span>
     );
   }
@@ -77,15 +94,26 @@ function PaymentMarker({ received, overdue }: { received: boolean; overdue: bool
 }
 
 function paymentSubtitle(p: ContractPayment, t: TFunction): { text: string; overdue: boolean } {
-  if (p.actual_received_at) {
+  if (p.status === "received" || p.status === "settled") {
     const expected = p.expected_date ? `${t("payment.expectedDate")} ${p.expected_date} · ` : "";
-    return { text: `${expected}${t("payment.actualReceivedAt")} ${p.actual_received_at}`, overdue: false };
+    const received = p.actual_received_at ? `${t("payment.actualReceivedAt")} ${p.actual_received_at}` : "";
+    const settled = p.status === "settled" ? ` · ${t("payment.statusLabels.settled")}` : "";
+    return { text: `${expected}${received}${settled}` || "—", overdue: false };
   }
-  if (!p.expected_date) return { text: "—", overdue: false };
+  const progress = p.status === "partial"
+    ? `${t("payment.receivedOf", { received: formatCNY(p.actual_amount_cents ?? 0), expected: formatCNY(p.expected_amount_cents) })} · `
+    : "";
+  if (!p.expected_date) return { text: progress ? progress.slice(0, -3) : "—", overdue: false };
   const days = daysBetween(p.expected_date, todayIso());
   return days > 0
-    ? { text: t("dashboard.overdueDays", { date: p.expected_date, days }), overdue: true }
-    : { text: t("dashboard.expectedOn", { date: p.expected_date }), overdue: false };
+    ? { text: progress + t("dashboard.overdueDays", { date: p.expected_date, days }), overdue: true }
+    : { text: progress + t("dashboard.expectedOn", { date: p.expected_date }), overdue: false };
+}
+
+// Collected nodes show what came in; open nodes show what is still due.
+function paymentDisplayAmount(p: ContractPayment): number {
+  if (p.status === "received" || p.status === "settled") return p.actual_amount_cents ?? 0;
+  return p.outstanding_cents;
 }
 
 export function PaymentsOverview({ payments, financial, onManage }: {
@@ -110,17 +138,16 @@ export function PaymentsOverview({ payments, financial, onManage }: {
       {payments.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{t("payment.empty")}</p>}
       <ol className="divide-y">
         {payments.map((p) => {
-          const received = !!p.actual_received_at;
           const sub = paymentSubtitle(p, t);
           return (
             <li key={p.id} className="grid grid-cols-[20px_1fr_auto] items-start gap-3 py-2.5">
-              <PaymentMarker received={received} overdue={sub.overdue} />
+              <PaymentMarker status={p.status} overdue={sub.overdue} />
               <div className="min-w-0">
                 <div className="truncate text-[13px] font-medium">{p.name}</div>
                 <div className={cn("truncate text-xs tabular-nums", sub.overdue ? "text-negative" : "text-muted-foreground")}>{sub.text}</div>
               </div>
               <span className="text-[13px] font-semibold tabular-nums">
-                {formatCNY(received ? p.actual_amount_cents ?? 0 : p.expected_amount_cents)}
+                {formatCNY(paymentDisplayAmount(p))}
               </span>
             </li>
           );

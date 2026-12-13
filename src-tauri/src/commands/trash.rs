@@ -202,7 +202,14 @@ fn purge_item(
         tx.execute("DELETE FROM tasks WHERE project_id = ?1", [id])?;
         tx.execute("DELETE FROM modules WHERE project_id = ?1", [id])?;
         tx.execute("DELETE FROM cost_entries WHERE project_id = ?1", [id])?;
+        tx.execute(
+            "DELETE FROM payment_receipts
+             WHERE payment_id IN (SELECT id FROM contract_payments WHERE project_id = ?1)",
+            [id],
+        )?;
         tx.execute("DELETE FROM contract_payments WHERE project_id = ?1", [id])?;
+    } else if entity_type == "contract_payment" {
+        tx.execute("DELETE FROM payment_receipts WHERE payment_id = ?1", [id])?;
     } else if entity_type == "task" {
         tx.execute("DELETE FROM task_events WHERE task_id = ?1", [id])?;
         tx.execute("DELETE FROM time_logs WHERE task_id = ?1", [id])?;

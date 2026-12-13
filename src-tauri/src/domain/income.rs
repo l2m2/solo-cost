@@ -207,10 +207,10 @@ fn fixed_commission_realized_in_range(
     range: &DateRange,
 ) -> AppResult<i64> {
     let mut statement = conn.prepare(
-        "SELECT actual_amount_cents, actual_received_at
-         FROM contract_payments
-         WHERE project_id = ?1 AND deleted_at IS NULL AND actual_received_at IS NOT NULL
-         ORDER BY actual_received_at, id",
+        "SELECT r.amount_cents, r.received_at
+         FROM payment_receipts r JOIN contract_payments cp ON cp.id = r.payment_id
+         WHERE cp.project_id = ?1 AND cp.deleted_at IS NULL
+         ORDER BY r.received_at, r.id",
     )?;
     let rows = statement.query_map([project_id], |row| {
         Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
@@ -370,11 +370,11 @@ fn project_metrics(
     let (start, end) = date_bounds(range);
     let (contract_inclusive, contract_exclusive) = contract_values(project);
     let received_inclusive: i64 = conn.query_row(
-        "SELECT COALESCE(SUM(actual_amount_cents), 0)
-         FROM contract_payments
-         WHERE project_id = ?1 AND deleted_at IS NULL AND actual_received_at IS NOT NULL
-           AND (?2 IS NULL OR actual_received_at >= ?2)
-           AND (?3 IS NULL OR actual_received_at <= ?3)",
+        "SELECT COALESCE(SUM(r.amount_cents), 0)
+         FROM payment_receipts r JOIN contract_payments cp ON cp.id = r.payment_id
+         WHERE cp.project_id = ?1 AND cp.deleted_at IS NULL
+           AND (?2 IS NULL OR r.received_at >= ?2)
+           AND (?3 IS NULL OR r.received_at <= ?3)",
         params![project.id, start, end],
         |row| row.get(0),
     )?;
@@ -651,6 +651,14 @@ pub fn get_income_trend(
         .collect())
 }
 
+/// Remaining amount still to collect; a settled node has nothing outstanding.
+fn outstanding_after(expected: i64, received: Option<i64>, settled: bool) -> i64 {
+    if settled {
+        return 0;
+    }
+    (expected - received.unwrap_or(0)).max(0)
+}
+
 pub fn list_payments_page(conn: &Connection, input: &PaymentListInput) -> AppResult<PaymentPage> {
     validate_date_range(&input.range)?;
     validate_page(input.offset, input.limit)?;
@@ -658,24 +666,35 @@ pub fn list_payments_page(conn: &Connection, input: &PaymentListInput) -> AppRes
     let company_ids: Vec<i64> = companies.iter().map(|company| company.id).collect();
     let mut all = Vec::new();
     let (start, end) = date_bounds(&input.range);
+    // A node is anchored on its latest receipt, or on its expected date when nothing
+    // has been received yet.
     let mut statement = conn.prepare(
-        "SELECT cp.id, p.company_id, co.name, p.id, p.name, cp.name,
-                cp.expected_amount_cents, cp.expected_date, cp.actual_amount_cents,
-                cp.actual_received_at
-         FROM contract_payments cp
-         JOIN projects p ON p.id = cp.project_id
-         JOIN companies co ON co.id = p.company_id
-         WHERE p.company_id = ?1 AND p.deleted_at IS NULL AND cp.deleted_at IS NULL
-           AND (?2 IS NULL OR p.id = ?2)
-           AND (?3 IS NULL OR COALESCE(cp.actual_received_at, cp.expected_date) >= ?3)
-           AND (?4 IS NULL OR COALESCE(cp.actual_received_at, cp.expected_date) <= ?4)
-         ORDER BY COALESCE(cp.actual_received_at, cp.expected_date) DESC, cp.id DESC",
+        "SELECT id, company_id, company_name, project_id, project_name, name,
+                expected_amount_cents, expected_date, received, last_received_at, settled_at
+         FROM (
+             SELECT cp.id, p.company_id, co.name AS company_name, p.id AS project_id,
+                    p.name AS project_name, cp.name, cp.expected_amount_cents, cp.expected_date,
+                    cp.settled_at,
+                    (SELECT SUM(r.amount_cents) FROM payment_receipts r
+                     WHERE r.payment_id = cp.id) AS received,
+                    (SELECT MAX(r.received_at) FROM payment_receipts r
+                     WHERE r.payment_id = cp.id) AS last_received_at
+             FROM contract_payments cp
+             JOIN projects p ON p.id = cp.project_id
+             JOIN companies co ON co.id = p.company_id
+             WHERE p.company_id = ?1 AND p.deleted_at IS NULL AND cp.deleted_at IS NULL
+               AND (?2 IS NULL OR p.id = ?2)
+         )
+         WHERE (?3 IS NULL OR COALESCE(last_received_at, expected_date) >= ?3)
+           AND (?4 IS NULL OR COALESCE(last_received_at, expected_date) <= ?4)
+         ORDER BY COALESCE(last_received_at, expected_date) DESC, id DESC",
     )?;
     for company_id in company_ids {
         let rows =
             statement.query_map(params![company_id, input.project_id, start, end], |row| {
                 let expected: i64 = row.get(6)?;
                 let actual: Option<i64> = row.get(8)?;
+                let settled_at: Option<String> = row.get(10)?;
                 Ok(PaymentRow {
                     id: row.get(0)?,
                     company_id: row.get(1)?,
@@ -687,7 +706,7 @@ pub fn list_payments_page(conn: &Connection, input: &PaymentListInput) -> AppRes
                     expected_date: row.get(7)?,
                     actual_amount_cents: actual,
                     actual_received_at: row.get(9)?,
-                    outstanding_cents: expected - actual.unwrap_or(0),
+                    outstanding_cents: outstanding_after(expected, actual, settled_at.is_some()),
                 })
             })?;
         for row in rows {
@@ -717,19 +736,27 @@ pub fn list_receivables_as_of(
     parse_date(end_date)?;
     let companies = resolve_companies(conn, scope)?;
     let mut receivables = Vec::new();
+    // Only receipts and settlements dated on or before end_date count, so the report
+    // reflects what was outstanding at that point in time.
     let mut statement = conn.prepare(
-        "SELECT cp.id, p.company_id, co.name, p.id, p.name, cp.name,
-                cp.expected_amount_cents, cp.expected_date,
-                CASE WHEN cp.actual_received_at <= ?2 THEN cp.actual_amount_cents ELSE NULL END,
-                CASE WHEN cp.actual_received_at <= ?2 THEN cp.actual_received_at ELSE NULL END
-         FROM contract_payments cp
-         JOIN projects p ON p.id = cp.project_id
-         JOIN companies co ON co.id = p.company_id
-         WHERE p.company_id = ?1 AND p.deleted_at IS NULL AND cp.deleted_at IS NULL
-           AND (cp.expected_date IS NULL OR cp.expected_date <= ?2)
-           AND cp.expected_amount_cents
-               - COALESCE(CASE WHEN cp.actual_received_at <= ?2 THEN cp.actual_amount_cents END, 0) > 0
-         ORDER BY cp.expected_date IS NULL, cp.expected_date, cp.id",
+        "SELECT id, company_id, company_name, project_id, project_name, name,
+                expected_amount_cents, expected_date, received, last_received_at
+         FROM (
+             SELECT cp.id, p.company_id, co.name AS company_name, p.id AS project_id,
+                    p.name AS project_name, cp.name, cp.expected_amount_cents, cp.expected_date,
+                    (SELECT SUM(r.amount_cents) FROM payment_receipts r
+                     WHERE r.payment_id = cp.id AND r.received_at <= ?2) AS received,
+                    (SELECT MAX(r.received_at) FROM payment_receipts r
+                     WHERE r.payment_id = cp.id AND r.received_at <= ?2) AS last_received_at
+             FROM contract_payments cp
+             JOIN projects p ON p.id = cp.project_id
+             JOIN companies co ON co.id = p.company_id
+             WHERE p.company_id = ?1 AND p.deleted_at IS NULL AND cp.deleted_at IS NULL
+               AND (cp.expected_date IS NULL OR cp.expected_date <= ?2)
+               AND (cp.settled_at IS NULL OR cp.settled_at > ?2)
+         )
+         WHERE expected_amount_cents - COALESCE(received, 0) > 0
+         ORDER BY expected_date IS NULL, expected_date, id",
     )?;
     for company in companies {
         let rows = statement.query_map(params![company.id, end_date], |row| {

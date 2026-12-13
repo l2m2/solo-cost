@@ -24,7 +24,14 @@ function ReceivableRow({ row, t, onOpen }: { row: DashReceivableRow; t: TFunctio
           {row.client_name ? ` · ${row.client_name}` : ""}
         </div>
       </div>
-      <span className="text-[13px] font-semibold tabular-nums">{formatCNY(row.expected_amount_cents)}</span>
+      <div className="text-right">
+        <div className="text-[13px] font-semibold tabular-nums">{formatCNY(row.outstanding_cents)}</div>
+        {row.outstanding_cents < row.expected_amount_cents && (
+          <div className="text-xs text-muted-foreground tabular-nums">
+            {t("dashboard.partialOf", { expected: formatCNY(row.expected_amount_cents) })}
+          </div>
+        )}
+      </div>
     </button>
   );
 }

@@ -133,9 +133,9 @@ pub fn project_financial_summary(
         |r| r.get(0),
     )?;
     let actual: i64 = conn.query_row(
-        "SELECT COALESCE(SUM(actual_amount_cents), 0) FROM contract_payments
-         WHERE project_id = ?1 AND deleted_at IS NULL
-           AND actual_received_at IS NOT NULL",
+        "SELECT COALESCE(SUM(r.amount_cents), 0)
+         FROM payment_receipts r JOIN contract_payments cp ON cp.id = r.payment_id
+         WHERE cp.project_id = ?1 AND cp.deleted_at IS NULL",
         [project_id],
         |r| r.get(0),
     )?;
@@ -190,6 +190,7 @@ pub fn project_financial_summary(
 pub struct NextPayment {
     pub name: String,
     pub expected_amount_cents: i64,
+    pub outstanding_cents: i64,
     pub expected_date: Option<String>,
 }
 
@@ -208,9 +209,17 @@ pub struct ProjectListStats {
 
 fn next_unreceived_payment(conn: &Connection, project_id: i64) -> AppResult<Option<NextPayment>> {
     // Dated nodes first, earliest due first; undated nodes fall back to sort order.
+    // Partially received nodes stay pending until fully paid or settled.
     let mut stmt = conn.prepare(
-        "SELECT name, expected_amount_cents, expected_date FROM contract_payments
-         WHERE project_id = ?1 AND deleted_at IS NULL AND actual_received_at IS NULL
+        "SELECT name, expected_amount_cents, outstanding, expected_date FROM (
+             SELECT cp.name, cp.expected_amount_cents, cp.expected_date, cp.sort_order, cp.id,
+                    cp.expected_amount_cents - COALESCE(
+                        (SELECT SUM(r.amount_cents) FROM payment_receipts r
+                         WHERE r.payment_id = cp.id), 0) AS outstanding
+             FROM contract_payments cp
+             WHERE cp.project_id = ?1 AND cp.deleted_at IS NULL AND cp.settled_at IS NULL
+         )
+         WHERE outstanding > 0
          ORDER BY expected_date IS NULL, expected_date, sort_order, id
          LIMIT 1",
     )?;
@@ -219,7 +228,8 @@ fn next_unreceived_payment(conn: &Connection, project_id: i64) -> AppResult<Opti
         Some(r) => Ok(Some(NextPayment {
             name: r.get(0)?,
             expected_amount_cents: r.get(1)?,
-            expected_date: r.get(2)?,
+            outstanding_cents: r.get(2)?,
+            expected_date: r.get(3)?,
         })),
         None => Ok(None),
     }

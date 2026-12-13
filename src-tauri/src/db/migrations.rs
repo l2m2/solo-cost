@@ -39,6 +39,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0010_project_lifecycle",
         include_str!("../../migrations/0010_project_lifecycle.sql"),
     ),
+    (
+        "0011_payment_receipts",
+        include_str!("../../migrations/0011_payment_receipts.sql"),
+    ),
 ];
 
 pub fn run(conn: &Connection) -> AppResult<()> {

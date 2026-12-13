@@ -164,24 +164,44 @@ export interface MemberInput {
   notes?: string | null;
 }
 
+export interface PaymentReceipt {
+  id: number;
+  payment_id: number;
+  amount_cents: number;
+  received_at: string;
+  notes: string | null;
+}
+
+export type PaymentStatus = "unreceived" | "partial" | "received" | "settled";
+
 export interface ContractPayment {
   id: number;
   project_id: number;
   name: string;
   expected_amount_cents: number;
   expected_date: string | null;
+  /** Sum of all receipts; null when nothing has been received. */
   actual_amount_cents: number | null;
+  /** Date of the latest receipt. */
   actual_received_at: string | null;
+  outstanding_cents: number;
+  status: PaymentStatus;
+  settled_at: string | null;
   sort_order: number;
   notes: string | null;
+  receipts: PaymentReceipt[];
 }
 
 export interface PaymentInput {
   name: string;
   expected_amount_cents: number;
   expected_date?: string | null;
-  actual_amount_cents?: number | null;
-  actual_received_at?: string | null;
+  notes?: string | null;
+}
+
+export interface ReceiptInput {
+  amount_cents: number;
+  received_at: string;
   notes?: string | null;
 }
 
@@ -267,6 +287,7 @@ export interface TimeLogUpdateInput {
 export interface NextPayment {
   name: string;
   expected_amount_cents: number;
+  outstanding_cents: number;
   expected_date: string | null;
 }
 
@@ -395,6 +416,7 @@ export interface DashReceivableRow {
   client_name: string;
   name: string;
   expected_amount_cents: number;
+  outstanding_cents: number;
   expected_date: string;
   bucket: string; // "overdue" | "soon" | "future"
 }
