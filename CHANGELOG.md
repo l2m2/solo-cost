@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## Unreleased
+## 0.10.1 (2026-12-14)
 
 ### Fixed
 - 收款管理表格补回「实收日期」列：节点显示最近一次收款日期，每笔收款的日期不再显示在「预期日期」列下
