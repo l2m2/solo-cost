@@ -450,6 +450,7 @@ function PaymentsPanel({ projectId }: { projectId: number }) {
                 <TableHead>{t("payment.name")}</TableHead>
                 <TableHead className="w-28">{t("payment.expectedDate")}</TableHead>
                 <TableHead className="text-right w-32">{t("payment.expectedAmount")}</TableHead>
+                <TableHead className="w-28">{t("payment.actualReceivedAt")}</TableHead>
                 <TableHead className="text-right w-32">{t("payment.receivedAmount")}</TableHead>
                 <TableHead className="text-right w-32">{t("payment.outstanding")}</TableHead>
                 <TableHead className="w-72 text-right">操作</TableHead>
@@ -537,6 +538,8 @@ function PaymentRows({ payment: p, projectId, onEdit, onAddReceipt, onEditReceip
         </TableCell>
         <TableCell>{p.expected_date ?? "—"}</TableCell>
         <TableCell className="text-right">{formatCNY(p.expected_amount_cents)}</TableCell>
+        {/* Latest receipt date; each receipt's own date is listed in the rows below. */}
+        <TableCell>{p.actual_received_at ?? "—"}</TableCell>
         <TableCell className="text-right">
           {p.actual_amount_cents != null ? formatCNY(p.actual_amount_cents) : "—"}
         </TableCell>
@@ -562,8 +565,9 @@ function PaymentRows({ payment: p, projectId, onEdit, onAddReceipt, onEditReceip
           <TableCell className="pl-8 text-xs">
             {t("payment.receiptLabel")}{r.notes ? ` · ${r.notes}` : ""}
           </TableCell>
-          <TableCell className="text-xs tabular-nums">{r.received_at}</TableCell>
           <TableCell />
+          <TableCell />
+          <TableCell className="text-xs tabular-nums">{r.received_at}</TableCell>
           <TableCell className="text-right text-xs tabular-nums">{formatCNY(r.amount_cents)}</TableCell>
           <TableCell />
           <TableCell className="text-right">
